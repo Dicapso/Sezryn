@@ -285,11 +285,12 @@ static class KeyboardTest
         Check(_w.Documents.Count == 2 && Text == "", "Ctrl+T yeni tab");
         var second = _w.Current;
         Type("ikinci");
+        Check(Text == "ikinci", $"yeni tabda yazmaq (mətn “{Text}”, fokus {_w.Editor.Box.IsKeyboardFocused})");
         Press(Key.Escape);
         Press(Key.Tab, ModifierKeys.Control);
         Check(_w.Current == first && Text == "birinci tab", "Ctrl+Tab keçdi, mətn qorundu");
         Press(Key.Tab, ModifierKeys.Control | ModifierKeys.Shift);
-        Check(_w.Current == second && Text == "ikinci", "Ctrl+Shift+Tab qayıtdı");
+        Check(_w.Current == second && Text == "ikinci", $"Ctrl+Shift+Tab qayıtdı (tab {_w.Documents.IndexOf(_w.Current)}, mətn “{Text}”)");
         Press(Key.Z, ModifierKeys.Control);
         Check(Text != "ikinci" && first.Text == "birinci tab", "hər tabın öz undo-su");
         Type("x");

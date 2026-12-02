@@ -17,15 +17,27 @@ public static class Lexer
         [Lang.Json] = Set("true false null"),
     };
 
-    public static List<Token> Scan(string s, Lang lang)
+    public static List<Token> Scan(string s, Lang lang) =>
+        lang >= Lang.Sql ? LexerMore.Scan(s, lang) : Scan(s, lang, 0, '\0', null);
+
+    /// <summary>Bu dillərdə tokenlər arasında skanerin vəziyyəti yalnız mövqe və <see cref="LastOf"/>-dur, ona görə hissə-hissə skan etmək olar.</summary>
+    public static bool Resumable(Lang lang) => lang < Lang.Sql;
+
+    /// <summary>Tokendən sonra skanerin yadda saxladığı simvol (JS-də "/" regex-dir, yoxsa bölmə). Şərhlər onu dəyişmir.</summary>
+    public static char LastOf(Kind kind, char first) => kind == Kind.Symbol ? first : 'a';
+
+    /// <summary>
+    /// <paramref name="from"/> mövqeyindən (token sərhədi) skan edir; <paramref name="stop"/> true qaytaranda
+    /// həmin token daxil olmaqla dayanır. Yalnız <see cref="Resumable"/> dillər üçün.
+    /// </summary>
+    /// <param name="last">JS-də regex ilə bölməni ayırmaq üçün əvvəlki tokenin <see cref="LastOf"/>-u, mətnin başında '\0'.</param>
+    public static List<Token> Scan(string s, Lang lang, int from, char last, Func<Token, bool>? stop)
     {
-        if (lang >= Lang.Sql) return LexerMore.Scan(s, lang);
         var tokens = new List<Token>();
         var keys = Keywords[lang];
-        var last = '\0';   // JS-də regex ilə bölməni ayırmaq üçün
         bool At(int i, string v) => string.CompareOrdinal(s, i, v, 0, v.Length) == 0;
 
-        for (var i = 0; i < s.Length;)
+        for (var i = from; i < s.Length;)
         {
             var c = s[i];
             if (char.IsWhiteSpace(c) && c < 128) { i++; continue; }
@@ -92,8 +104,10 @@ public static class Lexer
             }
             else { i++; kind = Kind.Symbol; }
 
-            if (kind != Kind.Comment) last = kind == Kind.Symbol ? c : 'a';
-            tokens.Add(new(start, i - start, kind));
+            if (kind != Kind.Comment) last = LastOf(kind, c);
+            var token = new Token(start, i - start, kind);
+            tokens.Add(token);
+            if (stop != null && stop(token)) break;
         }
         return tokens;
     }

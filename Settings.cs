@@ -12,6 +12,10 @@ public sealed class Settings
     public double FontSize { get; set; } = 16;
     /// <summary>Açılışda əvvəlki tabları və (çöküşdən sonra) saxlanmamış mətni qaytar.</summary>
     public bool RestoreSession { get; set; } = true;
+    /// <summary>Tab və avtomatik girinti üçün boşluq sayı.</summary>
+    public int TabSize { get; set; } = 4;
+    public bool WordWrap { get; set; }
+    public bool ShowWhitespace { get; set; }
     public List<string> Recent { get; set; } = new();
 
     /// <summary>Yalnız Program.Main true edir: testlər istifadəçinin ayarlarını və sessiyasını oxumur, yazmır.</summary>
@@ -45,6 +49,7 @@ public sealed class Settings
     {
         if (!MonoFonts.Contains(FontFamily)) FontFamily = MonoFonts[0];
         FontSize = Math.Clamp(FontSize, 10, 36);
+        if (TabSize is not (2 or 4 or 8)) TabSize = 4;
         Recent = Recent.Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxRecent).ToList();
     }
 
@@ -75,7 +80,11 @@ public sealed class Settings
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error(e, "settings.json yazılmadı"); }
     }
 
-    public Settings Copy() => new() { FontFamily = FontFamily, FontSize = FontSize, RestoreSession = RestoreSession, Recent = Recent.ToList() };
+    public Settings Copy() => new()
+    {
+        FontFamily = FontFamily, FontSize = FontSize, RestoreSession = RestoreSession, TabSize = TabSize, WordWrap = WordWrap,
+        ShowWhitespace = ShowWhitespace, Recent = Recent.ToList(),
+    };
 }
 
 static class Atomic

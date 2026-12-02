@@ -1,25 +1,26 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
+using ICSharpCode.AvalonEdit.Folding;
+using ICSharpCode.AvalonEdit.Rendering;
 using Sezryn.Analysis;
 
 namespace Sezryn.Editor;
 
-/// <summary>Giriş və undo TextBox-dandır; rənglər və dalğalı xətt üst qatda çəkilir.</summary>
+/// <summary>
+/// AvalonEdit üzərində kod redaktoru: rəngləmə, səhv xətləri, axtarış nəticələri, mötərizə cütü, qatlama,
+/// səhvin altında düzəliş təklifi (Hint) və tamamlama siyahısı.
+/// </summary>
 public sealed class CodeEditor : Grid
 {
-    const double Gutter = 60;
-
-    public TextBox Box { get; } = new()
+    public CodeBox Box { get; } = new()
     {
-        AcceptsReturn = true, AcceptsTab = true, FontFamily = new FontFamily(Settings.Current.FontFamily), FontSize = Settings.Current.FontSize,
+        ShowLineNumbers = true, Background = Theme.Back, Foreground = Theme.Text, LineNumbersForeground = Theme.Muted,
         HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        Background = Theme.Back, Foreground = Brushes.Transparent, CaretBrush = Theme.Accent,
-        SelectionBrush = Theme.Selection, BorderThickness = new Thickness(0),
-        Padding = new Thickness(6), Margin = new Thickness(Gutter, 0, 0, 0),
+        BorderThickness = new Thickness(0), Padding = new Thickness(6, 4, 6, 4),
     };
     public List<Problem> Problems { get; private set; } = new();
     public Popup Hint { get; } = new() { Placement = PlacementMode.Relative, StaysOpen = true, AllowsTransparency = true };
@@ -30,66 +31,93 @@ public sealed class CodeEditor : Grid
 
     IReadOnlyList<Edit> _matches = Array.Empty<Edit>();
     int _match = -1;
-
-    readonly Layer _layer;
-    List<Token> _tokens = new();
+    readonly TokenList _tokens = new();
+    /// <summary>Son TextChanged-dən bəri sənəddəki dəyişikliklər: tək dəyişiklik hissə-hissə skan olunur.</summary>
+    readonly List<(int Offset, int Removed, int Inserted)> _changes = new();
+    (int, int)? _brackets;
     Problem? _dismissed;
     Lang _lang;
+    readonly FoldingManager _folding;
+    readonly DispatcherTimer _foldLater = new() { Interval = TimeSpan.FromMilliseconds(400) };
 
     public CodeEditor()
     {
-        _layer = new Layer(this) { IsHitTestVisible = false, ClipToBounds = true };
         Background = Theme.Back;
         Children.Add(Box);
-        Box.ContextMenu = Theme.EditMenu(Box);
-        Children.Add(_layer);
         Hint.PlacementTarget = Box;
         Children.Add(Hint);
         Completion = new CompletionPopup(this);
         Children.Add(Completion.View);
-        Box.IsInactiveSelectionHighlightEnabled = true;
-        IsVisibleChanged += (_, _) =>
+
+        var area = Box.TextArea;
+        area.SelectionBrush = Theme.Selection;
+        area.SelectionForeground = null;   // seçimdə də sintaksis rəngləri qalır
+        area.SelectionBorder = null;
+        area.SelectionCornerRadius = 0;
+        area.Caret.CaretBrush = Theme.Accent;
+        Box.ContextMenu = Theme.EditMenu(area);
+        area.TextView.CurrentLineBackground = Theme.Panel;
+        area.TextView.CurrentLineBorder = null;
+        area.TextView.LineTransformers.Add(new TokenColorizer(_tokens));
+        area.TextView.BackgroundRenderers.Add(new MarkRenderer(() => _matches, () => _match, () => _brackets));
+        area.TextView.BackgroundRenderers.Add(new SquiggleRenderer(() => Problems));
+        Box.Options.EnableHyperlinks = false;
+        Box.Options.EnableEmailHyperlinks = false;
+        Box.Options.ConvertTabsToSpaces = true;
+        Box.Options.HighlightCurrentLine = true;
+        Box.Options.EnableRectangularSelection = true;   // Alt + siçan ilə sütun seçimi
+
+        _folding = FoldingManager.Install(area);
+        foreach (var margin in area.LeftMargins.OfType<FoldingMargin>())
         {
-            if (!IsVisible) ClosePopups();
-            Dispatcher.BeginInvoke(_layer.InvalidateVisual, System.Windows.Threading.DispatcherPriority.Background);
-        };
+            margin.FoldingMarkerBrush = Theme.Muted;
+            margin.FoldingMarkerBackgroundBrush = Theme.Back;
+            margin.SelectedFoldingMarkerBrush = Theme.Accent;
+            margin.SelectedFoldingMarkerBackgroundBrush = Theme.Panel;
+        }
+        FoldingElementGenerator.TextBrush = Theme.Muted;
+        _foldLater.Tick += (_, _) => { _foldLater.Stop(); UpdateFolds(); };
+
+        IsVisibleChanged += (_, _) => { if (!IsVisible) ClosePopups(); };
         Box.PreviewTextInput += (_, e) =>
         {
+            // Ctrl+Tab və s. Windows-da "\t" simvolu da yaradır; AltGr (Ctrl+Alt) ilə yazılan @, € qalır
+            if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) == ModifierKeys.Control) { e.Handled = true; return; }
             if (e.Text.Length != 1 || char.IsControl(e.Text[0])) return;
             var typed = e.Text[0];
             // hərf mətnə düşəndən sonra
-            Dispatcher.BeginInvoke(() => Completion.Typed(typed), System.Windows.Threading.DispatcherPriority.Normal);
+            Dispatcher.BeginInvoke(() => Completion.Typed(typed), DispatcherPriority.Normal);
         };
         Box.PreviewMouseDown += (_, _) => Completion.Close();
 
-        Box.TextChanged += (_, e) =>
+        Box.Document.Changed += (_, e) => _changes.Add((e.Offset, e.RemovalLength, e.InsertionLength));
+        Box.TextChanged += (_, _) =>
         {
-            _tokens = Lexer.Scan(Box.Text, _lang);
+            Rescan();
             // yeni analiz gələnə qədər mövqelər sürüşür, köhnə düzəliş tətbiq edilməməlidir
             Problems = new();
             _matches = Array.Empty<Edit>();
             Hint.IsOpen = false;
-            _layer.InvalidateVisual();
+            _foldLater.Stop();
+            _foldLater.Start();
             Edited?.Invoke();
-            Dispatcher.BeginInvoke(Completion.Update, System.Windows.Threading.DispatcherPriority.Input);
+            Dispatcher.BeginInvoke(Completion.Update, DispatcherPriority.Input);
         };
-        Box.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
+        area.TextView.ScrollOffsetChanged += (_, _) =>
         {
             Hint.IsOpen = false;
             // düzüm sürüşməsi siyahını bağlamasın: yerini yeniləyir, söz görünməyəndə Update özü bağlayır
-            if (Completion.IsOpen && (e.VerticalChange != 0 || e.HorizontalChange != 0))
-                Dispatcher.BeginInvoke(Completion.Update, System.Windows.Threading.DispatcherPriority.Input);
-            _layer.InvalidateVisual();
-        }));
+            if (Completion.IsOpen) Dispatcher.BeginInvoke(Completion.Update, DispatcherPriority.Input);
+        };
         Box.SelectionChanged += (_, _) =>
         {
-            _layer.InvalidateVisual();
-            if (Completion.IsOpen) Dispatcher.BeginInvoke(Completion.Update, System.Windows.Threading.DispatcherPriority.Input);
+            UpdateBrackets();
+            if (Completion.IsOpen) Dispatcher.BeginInvoke(Completion.Update, DispatcherPriority.Input);
             else ShowHint();
         };
-        Box.SizeChanged += (_, _) => _layer.InvalidateVisual();
         Box.LostKeyboardFocus += (_, _) =>
         {
+            if (Box.IsKeyboardFocusWithin) return;
             Completion.Close();
             if (!Hint.IsMouseOver && Hint.Child?.IsMouseOver != true) Hint.IsOpen = false;
         };
@@ -98,7 +126,6 @@ public sealed class CodeEditor : Grid
         {
             if (Keyboard.Modifiers != ModifierKeys.Control) return;
             Box.FontSize = Math.Clamp(Box.FontSize + Math.Sign(e.Delta), 10, 36);
-            Dispatcher.BeginInvoke(_layer.InvalidateVisual, System.Windows.Threading.DispatcherPriority.Background);
             e.Handled = true;
         };
 
@@ -113,7 +140,9 @@ public sealed class CodeEditor : Grid
         var s = Settings.Current;
         if (Box.FontFamily.Source != s.FontFamily) Box.FontFamily = new FontFamily(s.FontFamily);
         Box.FontSize = s.FontSize;
-        _layer.InvalidateVisual();
+        Box.Options.IndentationSize = s.TabSize;
+        Box.WordWrap = s.WordWrap;
+        Box.Options.ShowSpaces = Box.Options.ShowTabs = s.ShowWhitespace;
     }
 
     public Lang CodeLanguage => _lang;
@@ -121,17 +150,83 @@ public sealed class CodeEditor : Grid
     public void SetLanguage(Lang lang)
     {
         _lang = lang;
-        _tokens = Lexer.Scan(Box.Text, lang);
+        _changes.Clear();
+        _tokens.Reset(Lexer.Scan(Box.Text, lang));
         Problems = new();
         Hint.IsOpen = false;
-        _layer.InvalidateVisual();
+        Box.TextArea.TextView.Redraw();
+        UpdateFolds();
+    }
+
+    void UpdateFolds()
+    {
+        var text = Box.Text;
+        // çox böyük faylda qatlama hesabı yazını ləngitməsin
+        if (text.Length > 4_000_000) { _folding.Clear(); return; }
+        _tokens.Materialize();
+        _folding.UpdateFoldings(Folds.For(text, _tokens, _lang), -1);
+    }
+
+    void Rescan()
+    {
+        var text = Box.Text;
+        var view = Box.TextArea.TextView;
+        if (_changes.Count == 1 && Lexer.Resumable(_lang))
+        {
+            var (offset, removed, inserted) = _changes[0];
+            var (from, to) = _tokens.Update(text, _lang, offset, removed, inserted);
+            // açılan şərh və ya sətir aşağıdakı sətirlərin rəngini də dəyişir
+            if (to > from) view.Redraw(from, Math.Min(to, text.Length) - from);
+        }
+        else
+        {
+            _tokens.Reset(Lexer.Scan(text, _lang));
+            view.Redraw();
+        }
+        _changes.Clear();
+    }
+
+    /// <summary>Kursorun yanındakı mötərizə və onun cütü (sətir və şərhlərdəkilər sayılmır).</summary>
+    void UpdateBrackets()
+    {
+        var old = _brackets;
+        _brackets = null;
+        var text = Box.Document;
+        var at = Box.CaretIndex;
+        foreach (var pos in new[] { at - 1, at })
+        {
+            if (pos < 0 || pos >= text.TextLength || Box.SelectionLength > 0) continue;
+            var c = text.GetCharAt(pos);
+            var open = "([{".IndexOf(c);
+            var close = ")]}".IndexOf(c);
+            if (open < 0 && close < 0 || InLiteral(pos)) continue;
+            char self = c, other = open >= 0 ? ")]}"[open] : "([{"[close];
+            var step = open >= 0 ? 1 : -1;
+            var depth = 0;
+            for (int i = pos, n = 0; i >= 0 && i < text.TextLength && n < 200_000; i += step, n++)
+            {
+                var ch = text.GetCharAt(i);
+                if (ch != self && ch != other || InLiteral(i)) continue;
+                depth += ch == self ? 1 : -1;
+                if (depth == 0) { _brackets = (pos, i); break; }
+            }
+            if (_brackets != null) break;
+        }
+        if (old != _brackets) Box.TextArea.TextView.InvalidateLayer(KnownLayer.Selection);
+    }
+
+    bool InLiteral(int pos)
+    {
+        var t = _tokens;
+        var i = t.IndexAfter(pos);
+        return i < t.Count && t.Start(i) <= pos && t.KindAt(i) is Kind.String or Kind.Comment;
     }
 
     public void SetProblems(List<Problem> problems)
     {
         Problems = problems;
         _dismissed = null;
-        _layer.InvalidateVisual();
+        Box.TextArea.TextView.InvalidateLayer(KnownLayer.Caret);
         ShowHint();
     }
 
@@ -141,33 +236,27 @@ public sealed class CodeEditor : Grid
         Completion.Close();
     }
 
-    public void ClearUndo()
-    {
-        Box.IsUndoEnabled = false;
-        Box.IsUndoEnabled = true;
-    }
+    public void ClearUndo() => Box.ClearUndo();
 
     public void SetMatches(IReadOnlyList<Edit> matches, int current)
     {
         (_matches, _match) = (matches, current);
-        _layer.InvalidateVisual();
+        Box.TextArea.TextView.InvalidateLayer(KnownLayer.Selection);
     }
 
-    /// <summary>Seçir və görünməyirsə ortaya gətirir.</summary>
+    /// <summary>Seçir və görünməyirsə ortaya gətirir (qatlanmış blok açılır).</summary>
     public void Reveal(int start, int length)
     {
+        start = Math.Clamp(start, 0, Box.Document.TextLength);
+        foreach (var fold in _folding.GetFoldingsContaining(start)) fold.IsFolded = false;
         Box.Select(start, length);
-        if (!Box.IsLoaded) return;
-        Box.UpdateLayout();
-        var rect = Box.GetRectFromCharacterIndex(start);
-        if (rect.IsEmpty) return;
-        if (rect.Top < 0 || rect.Bottom > Box.ViewportHeight)
-            Box.ScrollToVerticalOffset(Math.Max(0, Box.VerticalOffset + rect.Top - Box.ViewportHeight / 2));
-        if (rect.X < 0 || rect.X > Box.ViewportWidth - 20)
-            Box.ScrollToHorizontalOffset(Math.Max(0, Box.HorizontalOffset + rect.X - Box.ViewportWidth / 2));
-        Dispatcher.BeginInvoke(_layer.InvalidateVisual, System.Windows.Threading.DispatcherPriority.Background);
+        Box.CaretIndex = start + Math.Max(0, Math.Min(length, Box.Document.TextLength - start));
+        Box.Select(start, length);
+        var location = Box.Document.GetLocation(start);
+        Box.ScrollTo(location.Line, location.Column);
     }
 
+    /// <summary>Bir Ctrl+Z hamısını geri alır.</summary>
     public void Apply(IReadOnlyCollection<Edit> edits, bool focus = true)
     {
         if (edits.Count == 0) return;
@@ -180,23 +269,16 @@ public sealed class CodeEditor : Grid
             else if (e.Start < caret) target += e.Start + e.Text.Length - caret;
         }
 
-        IReadOnlyCollection<Edit> steps = edits;
-        if (edits.Count > 20)
+        var document = Box.Document;
+        document.BeginUpdate();
+        try
         {
-            // minlərlə ayrıca dəyişiklik TextBox-u dondurur: bir parçaya yığırıq
-            int from = edits.Min(e => e.Start), to = edits.Max(e => e.Start + e.Length);
-            var part = TextEdits.Apply(Box.Text[from..to], edits.Select(e => e with { Start = e.Start - from }));
-            steps = new[] { new Edit(from, to - from, part) };
+            foreach (var e in edits.OrderByDescending(e => e.Start).ThenByDescending(e => e.Length))
+                document.Replace(e.Start, e.Length, e.Text);
         }
-
-        Box.BeginChange();
-        foreach (var e in steps.OrderByDescending(e => e.Start).ThenByDescending(e => e.Length))
-        {
-            Box.Select(e.Start, e.Length);
-            Box.SelectedText = e.Text;
-        }
-        Box.EndChange();   // bir Ctrl+Z hamısını geri alır
-        Box.Select(Math.Clamp(target, 0, Box.Text.Length), 0);
+        finally { document.EndUpdate(); }
+        Box.Select(Math.Clamp(target, 0, document.TextLength), 0);
+        Box.CaretIndex = target;
         if (edits.Count > 1)
         {
             Box.ScrollToVerticalOffset(vertical);
@@ -207,8 +289,8 @@ public sealed class CodeEditor : Grid
 
     Problem? AtCaret()
     {
-        int at = Box.CaretIndex, line = Engine.LineAt(Box.Text, at);
-        return Problems.Where(p => Engine.LineAt(Box.Text, p.Start) == line)
+        int at = Box.CaretIndex, line = Box.GetLineIndexFromCharacterIndex(at);
+        return Problems.Where(p => Box.GetLineIndexFromCharacterIndex(p.Start) == line)
             .OrderBy(p => at >= p.Start && at <= p.End ? 0 : 1).ThenBy(p => Math.Abs(p.Start - at)).FirstOrDefault();
     }
 
@@ -216,7 +298,7 @@ public sealed class CodeEditor : Grid
     {
         Hint.IsOpen = false;
         if (!Box.IsKeyboardFocused || Completion.IsOpen || Box.SelectionLength > 0 || AtCaret() is not { } problem || problem == _dismissed) return;
-        var rect = Box.GetRectFromCharacterIndex(Math.Min(problem.Start, Box.Text.Length));
+        var rect = Box.GetRectFromCharacterIndex(Math.Min(problem.Start, Box.Document.TextLength));
         if (rect.IsEmpty || rect.Top < 0 || rect.Bottom > Box.ActualHeight) return;
 
         var stack = new StackPanel();
@@ -275,20 +357,20 @@ public sealed class CodeEditor : Grid
             _dismissed = AtCaret();
             Hint.IsOpen = false;
         }
-        else if (key == Key.Tab && mods == ModifierKeys.None && Box.SelectionLength == 0) Type("    ");
+        // seçim varsa Tab/Shift+Tab sətirləri içəri/çölə çəkir (AvalonEdit özü)
+        else if (key == Key.Tab && mods == ModifierKeys.None && Box.SelectionLength == 0) Box.Type(new string(' ', Box.Options.IndentationSize));
         else if (key == Key.Enter && mods == ModifierKeys.None)
         {
-            var text = Box.Text;
             var at = Box.SelectionStart;
-            var start = at == 0 ? 0 : text.LastIndexOf('\n', at - 1) + 1;
-            var line = text[start..at];
-            var indent = line[..(line.Length - line.TrimStart(' ', '\t').Length)];
-            var tail = line.TrimEnd();
+            var line = Box.Document.GetLineByOffset(at);
+            var head = Box.Document.GetText(line.Offset, at - line.Offset);
+            var indent = head[..(head.Length - head.TrimStart(' ', '\t').Length)];
+            var tail = head.TrimEnd();
             if (tail.EndsWith('{') || tail.EndsWith('[') || tail.EndsWith('(') && _lang is Lang.Sql or Lang.PowerShell
                 || (_lang == Lang.Python && tail.EndsWith(':'))
                 || (_lang == Lang.Sql && tail.EndsWith("BEGIN", StringComparison.OrdinalIgnoreCase))
-                || (Languages.IsMarkup(_lang) && OpensTag(tail))) indent += "    ";
-            Type("\r\n" + indent);
+                || (Languages.IsMarkup(_lang) && OpensTag(tail))) indent += new string(' ', Box.Options.IndentationSize);
+            Box.Type("\r\n" + indent);
         }
         else return;
         e.Handled = true;
@@ -303,160 +385,5 @@ public sealed class CodeEditor : Grid
         var name = new string(line[(open + 1)..].TakeWhile(ch => char.IsLetterOrDigit(ch) || ch is '-' or ':' or '.').ToArray());
         var voids = new[] { "br", "hr", "img", "input", "meta", "link", "area", "base", "col", "embed", "source", "track", "wbr" };
         return name.Length > 0 && !voids.Contains(name.ToLowerInvariant()) && !line[open..].Contains("</" + name, StringComparison.OrdinalIgnoreCase);
-    }
-
-    void Type(string value)
-    {
-        var at = Box.SelectionStart;
-        Box.SelectedText = value;
-        Box.Select(at + value.Length, 0);
-    }
-
-    sealed class Layer : FrameworkElement
-    {
-        readonly CodeEditor _editor;
-        static readonly Pen MatchPen = new(Theme.Accent, 1);
-
-        public Layer(CodeEditor editor) => _editor = editor;
-
-        bool _retry;
-
-        /// <summary>TextBox düzümü mətndən geri qalanda növbəti boşluqda yenidən çəkir.</summary>
-        void RenderLater()
-        {
-            if (_retry) return;
-            _retry = true;
-            Dispatcher.BeginInvoke(() =>
-            {
-                _retry = false;
-                InvalidateVisual();
-            }, System.Windows.Threading.DispatcherPriority.Background);
-        }
-
-        protected override void OnRender(DrawingContext dc)
-        {
-            var box = _editor.Box;
-            if (!box.IsLoaded || box.ActualHeight < 1) return;
-            int first = box.GetFirstVisibleLineIndex(), last = box.GetLastVisibleLineIndex();
-            var count = box.LineCount;
-            // böyük mətndə sətirlər arxa planda düzülür, indekslər bir anlıq köhnə qalır
-            if (first < 0 || last < first || first >= count) { RenderLater(); return; }
-            if (last >= count) { last = count - 1; RenderLater(); }
-
-            var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            var face = new Typeface(box.FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-            FormattedText Format(string s, Brush brush, double size) =>
-                new(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, size, brush, dpi);
-
-            var text = box.Text;
-            var view = FindScroll(box);
-            double width = view?.ViewportWidth ?? box.ActualWidth, height = view?.ViewportHeight ?? box.ActualHeight;
-            var caretLine = box.GetLineIndexFromCharacterIndex(box.CaretIndex);
-            var t = _editor._tokens;
-
-            for (var line = first; line <= last; line++)
-            {
-                // hər sorğu düzümü yeniləyib sətir sayını dəyişə bilər
-                if (line >= box.LineCount) { RenderLater(); break; }
-                var start = box.GetCharacterIndexFromLineIndex(line);
-                if (start < 0 || start > text.Length || line >= box.LineCount) { RenderLater(); break; }
-                var end = Math.Min(text.Length, start + box.GetLineLength(line));
-                var row = box.GetRectFromCharacterIndex(start);
-                if (row.IsEmpty) continue;
-
-                var number = Format($"{line + 1}", line == caretLine ? Theme.Accent : Theme.Muted, box.FontSize * .85);
-                dc.DrawText(number, new Point(Gutter - 12 - number.Width, row.Y + 2));
-
-                dc.PushClip(new RectangleGeometry(new Rect(Gutter, 0, width + 12, height + 12)));
-                int low = 0, high = t.Count;
-                while (low < high)
-                {
-                    var mid = (low + high) / 2;
-                    if (t[mid].Start + t[mid].Length <= start) low = mid + 1; else high = mid;
-                }
-                var chars = end;
-                while (chars > start && text[chars - 1] is '\r' or '\n') chars--;
-                if (chars - start < 1000)
-                {
-                    // GetRectFromCharacterIndex bahalıdır: hər söz üçün yox, tab-a qədər hissə üçün bir dəfə
-                    for (var a = start; a < chars;)
-                    {
-                        var stop = a;
-                        while (stop < chars && text[stop] != '\t') stop++;
-                        if (stop > a)
-                        {
-                            var x = a == start ? row.X : box.GetRectFromCharacterIndex(a).X;
-                            if (x > width + 12) break;
-                            var part = Format(text[a..stop], Theme.Text, box.FontSize);
-                            for (var i = low; i < t.Count && t[i].Start < stop; i++)
-                            {
-                                int from = Math.Max(a, t[i].Start), to = Math.Min(stop, t[i].Start + t[i].Length);
-                                if (to > from) part.SetForegroundBrush(Theme.For(t[i].Kind), from - a, to - from);
-                            }
-                            dc.DrawText(part, new Point(Gutter + x, row.Y));
-                        }
-                        a = stop + 1;
-                    }
-                }
-                else
-                {
-                    // çox uzun sətirdə yalnız görünən sözlər çəkilir
-                    for (var i = low; i < t.Count && t[i].Start < end; i++)
-                    {
-                        int from = Math.Max(start, t[i].Start), to = Math.Min(chars, t[i].Start + t[i].Length);
-                        if (to <= from) continue;
-                        var r = box.GetRectFromCharacterIndex(from);
-                        if (r.X > width + 12) break;
-                        if (r.X + (to - from) * box.FontSize < 0) continue;
-                        dc.DrawText(Format(text[from..to], Theme.For(t[i].Kind), box.FontSize), new Point(Gutter + r.X, r.Y));
-                    }
-                }
-
-                var found = _editor._matches;
-                int lo = 0, hi = found.Count;
-                while (lo < hi)
-                {
-                    var mid = (lo + hi) / 2;
-                    if (found[mid].Start + found[mid].Length < start) lo = mid + 1; else hi = mid;
-                }
-                for (var i = lo; i < found.Count && found[i].Start < end; i++)
-                {
-                    var a = box.GetRectFromCharacterIndex(Math.Clamp(found[i].Start, start, end));
-                    if (a.X > width + 12) break;
-                    var lineEnd = end;
-                    while (lineEnd > start && text[lineEnd - 1] is '\r' or '\n') lineEnd--;
-                    var b = box.GetRectFromCharacterIndex(Math.Clamp(found[i].Start + found[i].Length, start, lineEnd));
-                    var active = i == _editor._match;
-                    dc.DrawRectangle(active ? Theme.MatchCurrent : Theme.Match, active ? MatchPen : null,
-                        new Rect(Gutter + a.X, a.Y, Math.Max(2, b.X - a.X), a.Height));
-                }
-
-                var content = end;
-                while (content > start && text[content - 1] is '\r' or '\n') content--;
-                foreach (var p in _editor.Problems)
-                {
-                    if (p.Start >= Math.Max(end, start + 1) || p.End <= start) continue;
-                    var a = Math.Clamp(p.Start, start, content);
-                    var from = box.GetRectFromCharacterIndex(a);
-                    var to = box.GetRectFromCharacterIndex(Math.Clamp(p.End, a, content));
-                    var pen = new Pen(p.Severity == Severity.Error ? Theme.Error : Theme.Warning, 1.6);
-                    double x = Gutter + from.X, stopX = Gutter + Math.Min(width + 12, Math.Max(to.X, from.X + 8));
-                    for (var up = true; x < stopX; x += 3, up = !up)
-                        dc.DrawLine(pen, new Point(x, from.Bottom + (up ? 1 : -2)), new Point(x + 3, from.Bottom + (up ? -2 : 1)));
-                }
-                dc.Pop();
-            }
-        }
-
-        static ScrollViewer? FindScroll(DependencyObject root)
-        {
-            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-            {
-                var child = VisualTreeHelper.GetChild(root, i);
-                if (child is ScrollViewer found) return found;
-                if (FindScroll(child) is { } nested) return nested;
-            }
-            return null;
-        }
     }
 }

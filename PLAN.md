@@ -47,7 +47,7 @@ README-dəki "Məhdudiyyətlər" siyahısından ucuz olanlar:
 - [x] Sessiyanı yadda saxlamaq (açıq tablar, kursor, saxlanmamış mətn – crash-dan bərpa)
 - [x] Son açılan fayllar siyahısı
 - [x] UTF-8-dən başqa kodlaşdırmalar (UTF-16, BOM-suz Windows-1251/1254 aşkarlanması)
-- [x] Parametrlər pəncərəsi: şrift, ölçü, sessiya (tab ölçüsü və tema → Mərhələ 2, AvalonEdit ilə)
+- [x] Parametrlər pəncərəsi: şrift, ölçü, sessiya (tab ölçüsü Mərhələ 2-də əlavə olundu, tema → Mərhələ 2)
 - [x] Python/JS workerlərini daimi proses etmək (kernel kimi stdin/stdout protokolu) → analiz 10–20 ms
 
 ### Mərhələ 2 – Redaktor nüvəsi (3–5 həftə) ✱ strateji qərar
@@ -64,6 +64,15 @@ Paralel: inkremental lexing (yalnız dəyişən sətirdən sonrakı hissə).
 Hədəf: 50 000 sətirlik faylda yazarkən gecikmə < 16 ms.
 
 Bundan sonra açılır: kod qatlama, çoxlu kursor, mötərizə cütü vurğusu, minimap, sütun seçimi.
+
+- [x] AvalonEdit 6.3 inteqrasiyası (`CodeBox`, `CodeEditor`; axtarış, mötərizə, səhv xətləri öz render qatlarında)
+- [x] İnkremental lexing (C#, Python, JS, JSON): 50 000 sətirdə hərf median 13 ms (əvvəl 89)
+- [x] Kod qatlama, mötərizə cütü vurğusu, sütun seçimi, kursor sətri
+- [x] Parametrlər: tab ölçüsü, sətir bükmə, boşluqlar
+- [ ] SQL/XML/HTML/PowerShell üçün də inkremental lexing (indi tam skan)
+- [ ] Hər hərfdə bütün mətnin sətir kimi yaradılmasını azaltmaq (p95 ~48 ms, GC)
+- [ ] Çoxlu kursor, minimap
+- [ ] Tema (açıq/tünd) seçimi
 
 ### Mərhələ 3 – Naviqasiya və layihə (3–4 həftə)
 - [ ] Fayl ağacı paneli (qovluq açmaq)

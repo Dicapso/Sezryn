@@ -152,6 +152,40 @@ Report(Throws<InvalidDataException>(() => Sezryn.Editor.TextFile.Decode([0x4D, 0
 Report(Throws<System.Text.EncoderFallbackException>(() => Sezryn.Editor.TextFile.Encode("ab ə 😀", Sezryn.Editor.TextFile.Legacy)),
     "[kodlaşdırma] köhnə kod səhifəsində olmayan simvol səssizcə ? olmur");
 
+// hissə-hissə skan: təsadüfi redaktələrdən sonra tokenlər tam skanla eyni olmalıdır
+foreach (var (lang, seed) in new[]
+{
+    (C, "class A\r\n{\r\n    /* blok\r\n       şərh */ string s = $\"x {a} y\"; var r = @\"c:\\d\"\"e\";\r\n    // sətir\r\n    int M() => 1 + 2;\r\n    var raw = \"\"\"\r\n      xam\r\n      \"\"\";\r\n}\r\n"),
+    (P, "def f(x):\n    '''sənəd\n    sətri'''\n    return x  # şərh\ns = \"a\\\"b\"\n"),
+    (J, "const a = b / c / d;\nconst r = /[/]x/g.test(s);\nconst t = `a ${x ? `b` : ''} c`;\n/* çox\nsətir */ f(a, /re/);\n"),
+    (N, "{\"a\": [1, 2.5, true, null], \"b\": \"x\\\"y\"}\n"),
+})
+{
+    var random = new Random(7);
+    string[] pieces = ["\"", "'", "/*", "*/", "//", "\n", "\r\n", "`", "${", "}", "{", "/", "#", "x", " ", "\"\"\"", "'''", "@", "$", "1", "(", "=", "\\"];
+    var text = string.Concat(Enumerable.Repeat(seed, 6));
+    var list = new Sezryn.Editor.TokenList();
+    list.Reset(Lexer.Scan(text, lang));
+    var bad = "";
+    for (var round = 0; round < 1500 && bad == ""; round++)
+    {
+        var offset = random.Next(text.Length + 1);
+        var removed = random.Next(4) == 0 ? Math.Min(random.Next(1, 8), text.Length - offset) : 0;
+        var inserted = random.Next(5) == 0 ? "" : pieces[random.Next(pieces.Length)];
+        if (removed == 0 && inserted.Length == 0) continue;
+        text = text.Remove(offset, removed).Insert(offset, inserted);
+        list.Update(text, lang, offset, removed, inserted.Length);
+        if (round % 97 == 0) list.Materialize();
+        var full = Lexer.Scan(text, lang);
+        if (!list.SequenceEqual(full))
+        {
+            var d = Enumerable.Range(0, Math.Min(full.Count, list.Count)).FirstOrDefault(i => full[i] != list[i]);
+            bad = $" (redaktə {round}: {offset}, -{removed}, +“{inserted}”, say {list.Count}/{full.Count}, #{d}: {list.ElementAtOrDefault(d)} ≠ {full.ElementAtOrDefault(d)}, uzunluq {text.Length})";
+        }
+    }
+    Report(bad == "", $"[hissəli skan] {lang}: təsadüfi redaktələrdən sonra tokenlər tam skanla eynidir{bad}");
+}
+
 static bool Throws<T>(Action action) where T : Exception
 {
     try { action(); return false; }

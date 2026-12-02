@@ -92,7 +92,7 @@ static class RobustnessTests
                     Pump(20);
                 }
                 costs.Sort();
-                Check(costs[20] < 40, $"böyük faylda hərf: {original.Split('\n').Length} sətir, median {costs[20]:0.0} ms, p95 {costs[38]:0.0} ms");
+                Check(costs[20] < 25, $"böyük faylda hərf: {original.Split('\n').Length} sətir, median {costs[20]:0.0} ms, p95 {costs[38]:0.0} ms");
                 // düzüm geri qalanda çəkilmə çökməsin
                 var lines = original.Replace("\r\n", "\n").Split('\n');
                 for (var round = 0; round < 12; round++)

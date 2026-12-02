@@ -28,7 +28,18 @@ Paketlər yalnız yerli NuGet keşindən gəlir (`nuget.config`).
 | Ctrl+N / O / S | Yeni / Aç / Saxla |
 | Ctrl+Shift+S | Fərqli saxla |
 | Ctrl+təkər | Şriftin ölçüsü |
-| Ctrl+, | Parametrlər (şrift, ölçü, sessiya) |
+| Ctrl+, | Parametrlər (şrift, ölçü, tab ölçüsü, sətir bükmə, boşluqlar, sessiya) |
+| Alt+siçanla seçim | Sütun (düzbucaqlı) seçim |
+
+## Redaktor
+
+Redaktor nüvəsi [AvalonEdit](https://github.com/icsharpcode/AvalonEdit)-dir (MIT lisenziyası): böyük fayllar virtual çəkilir, 50 000 sətirlik faylda bir hərf yazmaq ~13 ms çəkir.
+
+- **Kod qatlama:** `{ }` və `[ ]` blokları, Python girintisi, XML/HTML teqləri və çoxsətirli şərhlər, C# `#region`. Sətir nömrələrinin yanındakı ⊟ işarəsi ilə bağlanır.
+- **Mötərizə cütü:** kursorun yanındakı mötərizə və onun cütü vurğulanır (sətir və şərhlərdəkilər sayılmır).
+- Kursorun sətri vurğulanır, sətir nömrələri, sütun seçimi (Alt+siçan).
+- **Tab ölçüsü** (2/4/8), **sətir bükmə** və **boşluqların görünməsi** ⚙ Parametrlərdədir. Tab düyməsi boşluq yazır; Enter girintini saxlayır, `{`, `[`, `:` (Python), `BEGIN` (SQL) və açıq teqdən sonra artırır.
+- Rəngləmə yalnız dəyişən yerdən yenidən hesablanır (bütün fayl yox).
 
 ## Sessiya, son fayllar, kodlaşdırma
 

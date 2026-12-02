@@ -30,6 +30,7 @@
     <EmbeddedResource Include="Editor\Styles.xaml" LogicalName="Sezryn.Styles.xaml" />
     <EmbeddedResource Include="Assets\*" LogicalName="Brand.%(Filename)%(Extension)" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
     <InternalsVisibleTo Include="Tests" />
     <Content Include="Workers\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

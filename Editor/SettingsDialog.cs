@@ -4,7 +4,7 @@ using System.Windows.Media;
 
 namespace Sezryn.Editor;
 
-/// <summary>Şrift, ölçü, sessiyanın bərpası və son fayllar siyahısı.</summary>
+/// <summary>Şrift, ölçü, tab ölçüsü, sətir bükmə, boşluqların görünməsi, sessiyanın bərpası və son fayllar siyahısı.</summary>
 public sealed class SettingsDialog : Window
 {
     readonly ComboBox _font = new() { Height = 28 };
@@ -14,6 +14,9 @@ public sealed class SettingsDialog : Window
         Content = "Açılışda əvvəlki tabları qaytar (çöküşdən sonra saxlanmamış mətn də bərpa olunur)",
         Foreground = Theme.Text, Margin = new Thickness(0, 4, 0, 4),
     };
+    readonly ComboBox _tab = new() { Height = 28, Width = 80, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly CheckBox _wrap = new() { Content = "Uzun sətirləri bük", Foreground = Theme.Text, Margin = new Thickness(0, 4, 0, 4) };
+    readonly CheckBox _spaces = new() { Content = "Boşluq və tab simvollarını göstər", Foreground = Theme.Text, Margin = new Thickness(0, 4, 0, 4) };
     readonly TextBlock _sample = new() { Text = "Console.WriteLine(\"Salam, dünya\"); // ə ş ğ ı ö ü ç 0O 1lI", Foreground = Theme.Text, Margin = new Thickness(0, 10, 0, 0) };
     readonly Settings _edit = Settings.Current.Copy();
 
@@ -35,6 +38,10 @@ public sealed class SettingsDialog : Window
         foreach (var s in new[] { 12, 13, 14, 15, 16, 18, 20, 22, 24, 28 }) _size.Items.Add(s.ToString());
         _size.Text = _edit.FontSize.ToString("0.#");
         _restore.IsChecked = _edit.RestoreSession;
+        foreach (var t in new[] { 2, 4, 8 }) _tab.Items.Add(t);
+        _tab.SelectedItem = _edit.TabSize;
+        _wrap.IsChecked = _edit.WordWrap;
+        _spaces.IsChecked = _edit.ShowWhitespace;
 
         var grid = new Grid { Margin = new Thickness(18) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
@@ -55,6 +62,9 @@ public sealed class SettingsDialog : Window
         Line("Şrift", _font);
         Line("Ölçü", _size);
         Line("", _sample);
+        Line("Tab ölçüsü", _tab);
+        Line("Sətirlər", _wrap);
+        Line("Boşluqlar", _spaces);
         Line("Sessiya", _restore);
 
         var clear = new Button
@@ -90,6 +100,9 @@ public sealed class SettingsDialog : Window
             if (double.TryParse(_size.Text.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var size))
                 _edit.FontSize = size;
             _edit.RestoreSession = _restore.IsChecked == true;
+            _edit.TabSize = _tab.SelectedItem as int? ?? _edit.TabSize;
+            _edit.WordWrap = _wrap.IsChecked == true;
+            _edit.ShowWhitespace = _spaces.IsChecked == true;
             Settings.Apply(_edit);
             DialogResult = true;
         };

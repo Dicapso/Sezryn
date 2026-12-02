@@ -115,6 +115,19 @@ static class SessionTest
         Check(w2.Editor.Box.FontSize == 20 && w2.Editor.Box.FontFamily.Source == "Courier New", "şrift ayarı açıq redaktora tətbiq olundu");
         Check(File.ReadAllText(Path.Combine(state, "settings.json")).Contains("Courier New"), "ayarlar diskə yazıldı");
 
+        next = Settings.Current.Copy();
+        next.TabSize = 3;   // icazəsiz dəyər 4-ə düşür
+        next.WordWrap = true;
+        next.ShowWhitespace = true;
+        Settings.Apply(next);
+        var o = w2.Editor.Box;
+        Check(o.Options.IndentationSize == 4 && o.WordWrap && o.Options.ShowSpaces && o.Options.ShowTabs, "tab ölçüsü, bükmə və boşluqlar tətbiq olundu");
+        next = Settings.Current.Copy();
+        next.TabSize = 2;
+        next.WordWrap = next.ShowWhitespace = false;
+        Settings.Apply(next);
+        Check(o.Options.IndentationSize == 2 && !o.WordWrap && !o.Options.ShowSpaces, "ayarlar geri qaytarıldı");
+
         MarkClean(w2);
         w2.Close();
     }

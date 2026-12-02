@@ -37,7 +37,7 @@ public static class Theme
     }
 
     /// <summary>TextBox-un standart menyusu ağdır və stil qəbul etmir.</summary>
-    public static ContextMenu EditMenu(TextBox target)
+    public static ContextMenu EditMenu(IInputElement target)
     {
         var menu = new ContextMenu();
         void Add(string title, string keys, RoutedUICommand command) =>
