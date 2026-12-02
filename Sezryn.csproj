@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Sezryn</AssemblyName>
+    <Version>0.9.0</Version>
+    <ProductName>Sezryn</ProductName>
+    <Company>KORBELYN SYSTEMS</Company>
+    <Authors>KORBELYN SYSTEMS</Authors>
+    <Copyright>© KORBELYN SYSTEMS</Copyright>
+    <Product>$(ProductName)</Product>
+    <AssemblyTitle>$(ProductName) Code Editor</AssemblyTitle>
+    <ApplicationIcon>Assets\sezryn.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Roslyn .NET SDK ilə gəlir, paket endirmək lazım deyil -->
+    <RoslynDir>$(MSBuildBinPath)\Roslyn\bincore</RoslynDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Tests\**;bin\**;obj\**" />
+    <None Remove="Tests\**" />
+    <Using Include="System.IO" />
+    <Reference Include="Microsoft.CodeAnalysis"><HintPath>$(RoslynDir)\Microsoft.CodeAnalysis.dll</HintPath></Reference>
+    <Reference Include="Microsoft.CodeAnalysis.CSharp"><HintPath>$(RoslynDir)\Microsoft.CodeAnalysis.CSharp.dll</HintPath></Reference>
+    <Page Remove="Editor\Styles.xaml" />
+    <EmbeddedResource Include="Editor\Styles.xaml" LogicalName="Sezryn.Styles.xaml" />
+    <EmbeddedResource Include="Assets\*" LogicalName="Brand.%(Filename)%(Extension)" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+    <InternalsVisibleTo Include="Tests" />
+    <Content Include="Workers\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

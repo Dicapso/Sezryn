@@ -1,0 +1,14 @@
+# Build çıxışı
+bin/
+obj/
+app/
+Tests/bin/
+Tests/obj/
+__pycache__/
+*.pyc
+
+# IDE
+.vs/
+.vscode/
+*.user
+*.suo
