@@ -134,6 +134,7 @@ public sealed partial class MainWindow : Window
         {
             _timer.Stop();
             foreach (var doc in Documents) doc.Close();
+            ScriptWorker.StopAll();
         };
         Loaded += (_, _) =>
         {

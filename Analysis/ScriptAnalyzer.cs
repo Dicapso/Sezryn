@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.Text;
 using System.Text.Json;
 
 namespace Sezryn.Analysis;
@@ -27,7 +25,7 @@ public static class ScriptAnalyzer
                 (i.Options ?? Array.Empty<string>()).Select(o =>
                     new Fix(i.Title ?? $"“{o}” ilə əvəz et", new Edit[] { new(i.Start, i.Length, o) }, i.Safe)).ToList())).ToList();
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return Failure("Analiz 5 saniyəyə bitmədi"); }
+        catch (TimeoutException) { return Failure("Analiz 5 saniyəyə bitmədi"); }
         catch (InvalidDataException e) { return Failure("Analiz alınmadı: " + e.Message); }
     }
 
@@ -41,39 +39,13 @@ public static class ScriptAnalyzer
         return new string(code);
     }
 
+    /// <param name="script">"analyze.py", "complete.js" və s.: hansı əməliyyat olduğunu bildirir.</param>
     internal static async Task<T?> Invoke<T>(Lang lang, string script, object request, CancellationToken ct)
     {
-        var py = lang == Lang.Python;
-        if (Find(py ? "python.exe" : "node.exe") is not { } exe) return default;
-
-        var folder = Path.Combine(AppContext.BaseDirectory, "Workers");
-        var info = new ProcessStartInfo(exe)
-        {
-            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = folder,
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-            StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8,
-        };
-        foreach (var arg in py ? new[] { "-I", "-X", "utf8" } : new[] { "--experimental-vm-modules", "--no-warnings" }) info.ArgumentList.Add(arg);
-        info.ArgumentList.Add(Path.Combine(folder, script));
-
-        using var process = Process.Start(info)!;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(5000);
-        try
-        {
-            var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
-            var error = process.StandardError.ReadToEndAsync(timeout.Token);
-            await process.StandardInput.WriteAsync(JsonSerializer.Serialize(request).AsMemory(), timeout.Token);
-            process.StandardInput.Close();
-            await process.WaitForExitAsync(timeout.Token);
-            var json = await output;
-            if (process.ExitCode != 0) throw new InvalidDataException((await error).Trim().Split('\n').Last());
-            return JsonSerializer.Deserialize<T>(json, Json);
-        }
-        finally
-        {
-            try { if (!process.HasExited) process.Kill(true); } catch (InvalidOperationException) { }
-        }
+        if (Find(lang == Lang.Python ? "python.exe" : "node.exe") == null) return default;
+        var op = Path.GetFileNameWithoutExtension(script);
+        var reply = await ScriptWorker.For(lang, op).Request(op, request, ct);
+        return reply.Deserialize<T>(Json);
     }
 
     static List<Problem> Failure(string message) => new() { new(0, 0, Severity.Warning, message, new()) };

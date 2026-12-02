@@ -97,6 +97,7 @@ var clean = new (Lang, string)[]
     (P, "match [1, 2]:\n    case [first, *rest]:\n        print(first, rest)"),
     (P, "import math\nad = 'Elvin – “sitat”'\nprint(ad.upper(), math.pi, (lambda z: z)(1))"),
     (P, "def xal(siyahı):\n    cəm = sum(siyahı)\n    return cəm"),
+    (P, "from enum import IntEnum, global_enum\n@global_enum\nclass Ay(IntEnum):\n    YANVAR = 1\nprint(YANVAR)"),
     (J, "const list = [1, 2];\nfor (const item of list) { console.log(item); }"),
     (J, "class A { constructor(value) { this.value = value; } }\nconst r = /[(]+/g;\nconsole.log(new A(r));"),
     (J, "const fs = require('fs');\nconst f = (a, b) => a + b;\nfs.existsSync(`${f(1, 2)}`);"),

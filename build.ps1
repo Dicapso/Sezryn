@@ -19,8 +19,9 @@ if (-not $NoTests) {
     if ($Full) {
         $stdlib = python -I -c "import sysconfig;print(sysconfig.get_path('stdlib'))"
         $files += Get-ChildItem $stdlib -Filter *.py | Select-Object -First 120 | ForEach-Object FullName
-        $npm = Join-Path $env:ProgramFiles 'nodejs\node_modules\npm\lib'
-        if (Test-Path $npm) { $files += Get-ChildItem $npm -Recurse -Filter *.js | Sort-Object FullName | Select-Object -First 120 | ForEach-Object FullName }
+        $node = (Get-Command node -ErrorAction SilentlyContinue).Source
+        $npm = if ($node) { Join-Path (Split-Path $node) 'node_modules\npm\lib' } else { '' }
+        if ($npm -and (Test-Path $npm)) { $files += Get-ChildItem $npm -Recurse -Filter *.js | Sort-Object FullName | Select-Object -First 120 | ForEach-Object FullName }
     }
     & $tests.FullName @files
     if ($LASTEXITCODE) { throw "Testlər keçmədi (kod $LASTEXITCODE)" }

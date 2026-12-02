@@ -147,7 +147,11 @@ function complete({ text, code, before, line, explicitly }) {
   ];
 }
 
-let input = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', d => (input += d));
-process.stdin.on('end', () => process.stdout.write(JSON.stringify(complete(JSON.parse(input)))));
+module.exports = { complete };
+
+if (require.main === module) {
+  let input = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', d => (input += d));
+  process.stdin.on('end', () => process.stdout.write(JSON.stringify(complete(JSON.parse(input)))));
+}

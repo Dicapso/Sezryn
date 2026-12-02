@@ -169,6 +169,10 @@ def name_problems(text, tree):
     for n in ast.walk(tree):
         if isinstance(n, ast.Global):
             shared.update(n.names)
+        elif isinstance(n, ast.ClassDef) and any(
+                (d.id if isinstance(d, ast.Name) else getattr(d, "attr", None)) == "global_enum" for d in n.decorator_list):
+            # @enum.global_enum üzvləri modulun qlobal adlarına çevirir
+            shared.update(t.id for a in n.body if isinstance(a, ast.Assign) for t in a.targets if isinstance(t, ast.Name))
         elif isinstance(n, ast.Name) and n.id in ("globals", "exec"):
             star = True  # adlar icra zamanı yaranır
         if isinstance(n, ast.Import):
@@ -262,8 +266,7 @@ def analyze(text, code):
     return found
 
 
-if __name__ == "__main__":
-    request = json.load(sys.stdin)
+def run(request):
     source = request["text"]
     result = analyze(source, request["code"])
     # C# UTF-16, Python isə code point sayır
@@ -272,4 +275,8 @@ if __name__ == "__main__":
             a = len(source[:r["start"]].encode("utf-16-le")) // 2
             b = len(source[:r["start"] + r["length"]].encode("utf-16-le")) // 2
             r.update(start=a, length=b - a)
-    print(json.dumps(result))
+    return result
+
+
+if __name__ == "__main__":
+    print(json.dumps(run(json.load(sys.stdin))))

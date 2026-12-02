@@ -132,7 +132,7 @@ function analyze(text, code) {
   return found;
 }
 
-module.exports = { KEYWORDS, GLOBALS, DOCUMENT, declaredNames };
+module.exports = { KEYWORDS, GLOBALS, DOCUMENT, declaredNames, analyze };
 
 if (require.main === module) {
 let input = '';
