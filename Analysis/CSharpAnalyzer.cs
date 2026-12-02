@@ -20,12 +20,19 @@ public static class CSharpAnalyzer
         "global using System; global using System.Collections.Generic; global using System.IO; " +
         "global using System.Linq; global using System.Net.Http; global using System.Threading; global using System.Threading.Tasks;");
 
+    /// <summary>Sezryn hansı .NET-də işləyirsə, istifadəçi kodu da onunla yığılır və işləyir.</summary>
+    static string Tfm => $"net{Environment.Version.Major}.0";
+
+    /// <summary>Roslyn ilə yığılmış program.dll üçün runtimeconfig.json mətni.</summary>
+    public static string RuntimeConfig =>
+        "{\"runtimeOptions\":{\"tfm\":\"" + Tfm + "\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"" + Environment.Version.Major + ".0.0\"}}}";
+
     static readonly Lazy<MetadataReference[]> References = new(() =>
     {
         var runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
         var packs = Path.GetFullPath(Path.Combine(runtime, "../../../packs/Microsoft.NETCore.App.Ref"));
         var refs = Directory.Exists(packs)
-            ? Directory.GetDirectories(packs, "8.*").OrderByDescending(x => x).Select(x => Path.Combine(x, "ref", "net8.0")).FirstOrDefault(Directory.Exists)
+            ? Directory.GetDirectories(packs, $"{Environment.Version.Major}.*").OrderByDescending(x => x).Select(x => Path.Combine(x, "ref", Tfm)).FirstOrDefault(Directory.Exists)
             : null;
         var files = refs != null
             ? Directory.GetFiles(refs, "*.dll")

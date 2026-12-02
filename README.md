@@ -53,7 +53,7 @@ Kənarda dəyişən təmiz fayl avtomatik yenilənir, dəyişdirilmiş fayl üst
 
 | Dil | Mühərrik | Dərinlik | Tələb |
 |---|---|---|---|
-| C# | Roslyn | sintaksis, tiplər, metodlar, `using`, bütöv layihə | .NET 8 SDK |
+| C# | Roslyn | sintaksis, tiplər, metodlar, `using`, bütöv layihə | .NET 10 SDK |
 | Python | `ast` + öz qaydaları | sintaksis, adlar, standart modul və tip üzvləri | Python |
 | JavaScript | Node parser + öz qaydaları | sintaksis, açar sözlər, oxşar adlar, daxili obyektlər | Node.js |
 | JSON | öz yoxlayıcısı | vergül, dırnaq, literal, mötərizə | yoxdur |
@@ -105,8 +105,8 @@ WHERE-siz `DELETE`/`UPDATE`, `DROP`, `TRUNCATE` və `ALTER` əvvəlcə təsdiq i
 Bu kompüterdə Microsoft SQL Server 2022 LocalDB quraşdırılıb. Qoşulma pəncərəsi `(localdb)\MSSQLLocalDB` təklif edir.
 Testlər ayrıca `(localdb)\SezrynSinaq` instansiyasında, `SezrynDemo` bazasında aparılır:
 
-    Tests\bin\Release\net8.0-windows\Tests.exe --sqllive "(localdb)\SezrynSinaq"
-    Tests\bin\Release\net8.0-windows\Tests.exe --sqlui-live <qovluq> "(localdb)\SezrynSinaq"
+    Tests\bin\Release\net10.0-windows\Tests.exe --sqllive "(localdb)\SezrynSinaq"
+    Tests\bin\Release\net10.0-windows\Tests.exe --sqlui-live <qovluq> "(localdb)\SezrynSinaq"
 
 Silmək üçün: `SqlLocalDB stop SezrynSinaq` və `SqlLocalDB delete SezrynSinaq`.
 
@@ -158,12 +158,12 @@ Generator yalnız etibarlı Microsoft/.NET Foundation imzası ilə və ya .NET q
 
     dotnet publish Sezryn.csproj -c Release -o app
     bash run-tests.sh
-    Tests\bin\Release\net8.0-windows\Tests.exe --ui <qovluq>
-    Tests\bin\Release\net8.0-windows\Tests.exe --scenarios <qovluq>
-    Tests\bin\Release\net8.0-windows\Tests.exe --features <qovluq>
-    Tests\bin\Release\net8.0-windows\Tests.exe --languages <qovluq> [real fayllar]
-    Tests\bin\Release\net8.0-windows\Tests.exe --sqlui <qovluq>
-    Tests\bin\Release\net8.0-windows\Tests.exe --keys <qovluq>
-    Tests\bin\Release\net8.0-windows\Tests.exe --robust <qovluq> <böyük.cs> [skriptlər]
-    Tests\bin\Release\net8.0-windows\Tests.exe --complete-real <a.csproj> <b.csproj>
-    Tests\bin\Release\net8.0-windows\Tests.exe --projects --mutate <a.csproj> <b.csproj>
+    Tests\bin\Release\net10.0-windows\Tests.exe --ui <qovluq>
+    Tests\bin\Release\net10.0-windows\Tests.exe --scenarios <qovluq>
+    Tests\bin\Release\net10.0-windows\Tests.exe --features <qovluq>
+    Tests\bin\Release\net10.0-windows\Tests.exe --languages <qovluq> [real fayllar]
+    Tests\bin\Release\net10.0-windows\Tests.exe --sqlui <qovluq>
+    Tests\bin\Release\net10.0-windows\Tests.exe --keys <qovluq>
+    Tests\bin\Release\net10.0-windows\Tests.exe --robust <qovluq> <böyük.cs> [skriptlər]
+    Tests\bin\Release\net10.0-windows\Tests.exe --complete-real <a.csproj> <b.csproj>
+    Tests\bin\Release\net10.0-windows\Tests.exe --projects --mutate <a.csproj> <b.csproj>

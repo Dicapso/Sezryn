@@ -262,7 +262,7 @@ static class Workspace
             defines.AddRange(new[] { "NET", "NETCOREAPP", $"NET{major}_0", "NETCOREAPP2_0_OR_GREATER", "NETCOREAPP3_0_OR_GREATER", "NETCOREAPP3_1_OR_GREATER" });
             for (var v = 5; v <= major; v++) defines.Add($"NET{v}_0_OR_GREATER");
             if (p.Tfm.Contains("-windows")) defines.AddRange(new[] { "WINDOWS", "WINDOWS7_0_OR_GREATER" });
-            fallback = major switch { 5 => LanguageVersion.CSharp9, 6 => LanguageVersion.CSharp10, 7 => LanguageVersion.CSharp11, _ => LanguageVersion.CSharp12 };
+            fallback = major switch { 5 => LanguageVersion.CSharp9, 6 => LanguageVersion.CSharp10, 7 => LanguageVersion.CSharp11, 8 => LanguageVersion.CSharp12, 9 => LanguageVersion.CSharp13, _ => LanguageVersion.Latest };
         }
 
         var version = p.Get("LangVersion") is { Length: > 0 } text && LanguageVersionFacts.TryParse(text, out var parsed) ? parsed : fallback;

@@ -208,8 +208,7 @@ sealed class CSharpKernel : IKernel
                 cells[^1].Output.Write(OutputKind.Error, $"Sətir {d.Location.GetLineSpan().StartLinePosition.Line + 1}: {Messages.CSharp(d.Id, d.GetMessage(System.Globalization.CultureInfo.InvariantCulture))}\n");
             return;
         }
-        File.WriteAllText(Path.ChangeExtension(dll, ".runtimeconfig.json"),
-            "{\"runtimeOptions\":{\"tfm\":\"net8.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"8.0.0\"}}}");
+        File.WriteAllText(Path.ChangeExtension(dll, ".runtimeconfig.json"), CSharpAnalyzer.RuntimeConfig);
 
         var info = new ProcessStartInfo(ScriptAnalyzer.Find("dotnet.exe") ?? throw new InvalidOperationException("dotnet tapılmadı"))
         {

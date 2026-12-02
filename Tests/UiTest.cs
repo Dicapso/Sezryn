@@ -156,8 +156,7 @@ static class UiTest
         var dll = Path.Combine(folder, "run test", "program.dll");
         Directory.CreateDirectory(Path.GetDirectoryName(dll)!);
         Check(CSharpAnalyzer.Compile(fixedCode, true).Emit(dll).Success, "C# kompilyasiya olundu");
-        File.WriteAllText(Path.ChangeExtension(dll, ".runtimeconfig.json"),
-            "{\"runtimeOptions\":{\"tfm\":\"net8.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"8.0.0\"}}}");
+        File.WriteAllText(Path.ChangeExtension(dll, ".runtimeconfig.json"), CSharpAnalyzer.RuntimeConfig);
         using (var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
             Runner.CommandLine(ScriptAnalyzer.Find("dotnet.exe")!, dll, "")) { RedirectStandardOutput = true, UseShellExecute = false })!)
         {

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -15,6 +15,8 @@
     <AssemblyTitle>$(ProductName) Code Editor</AssemblyTitle>
     <ApplicationIcon>Assets\sezryn.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- publish qovluğu (app\) mənbə deyil: oradakı köhnə DLL-lər istinad kimi seçilməsin -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);app\**;Tests\**</DefaultItemExcludes>
     <!-- Roslyn .NET SDK ilə gəlir, paket endirmək lazım deyil -->
     <RoslynDir>$(MSBuildBinPath)\Roslyn\bincore</RoslynDir>
   </PropertyGroup>
@@ -28,7 +30,6 @@
     <EmbeddedResource Include="Editor\Styles.xaml" LogicalName="Sezryn.Styles.xaml" />
     <EmbeddedResource Include="Assets\*" LogicalName="Brand.%(Filename)%(Extension)" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
     <InternalsVisibleTo Include="Tests" />
     <Content Include="Workers\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

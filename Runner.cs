@@ -83,8 +83,7 @@ public static class Runner
                 var d = emit.Diagnostics.First(x => x.Severity == DiagnosticSeverity.Error);
                 return "İşə salınmadı: " + Messages.CSharp(d.Id, d.GetMessage());
             }
-            File.WriteAllText(Path.ChangeExtension(target, ".runtimeconfig.json"),
-                "{\"runtimeOptions\":{\"tfm\":\"net8.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"8.0.0\"}}}");
+            File.WriteAllText(Path.ChangeExtension(target, ".runtimeconfig.json"), CSharpAnalyzer.RuntimeConfig);
             exe = ScriptAnalyzer.Find("dotnet.exe") ?? "";
         }
         else

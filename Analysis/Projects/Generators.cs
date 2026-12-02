@@ -94,7 +94,10 @@ static class Generators
         if (!Authenticode.IsValid(file, handle)) return false;
         try
         {
+            // Authenticode imzasını oxuyur; X509CertificateLoader-də bunun əvəzi yoxdur
+#pragma warning disable SYSLIB0057
             using var certificate = new X509Certificate2(X509Certificate.CreateFromSignedFile(file));
+#pragma warning restore SYSLIB0057
             foreach (var part in certificate.SubjectName.EnumerateRelativeDistinguishedNames())
             {
                 if (part.HasMultipleElements || part.GetSingleElementType().Value != "2.5.4.10") continue;   // O=
