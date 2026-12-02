@@ -35,7 +35,7 @@ Tarix: 2026-12-02 · Versiya: 0.9.0
 
 ### Mərhələ 0 – Təməl (1 həftə) ✱ hər şeydən əvvəl
 - [x] `git init`, `.gitignore` (`bin/ obj/ app/ __pycache__/ *.png` ekran şəkilləri istəyə görə), ilk commit
-- [x] Uzaq repo (GitHub private) – ehtiyat nüsxə
+- [x] Uzaq repo: github.com/Dicapso/Sezryn (public)
 - [x] .NET 10-a keçid (`net10.0-windows`), Roslyn-u sabit versiyalı paket və ya SDK-pin (`global.json`) ilə bağlamaq
 - [ ] `Microsoft.Data.SqlClient` yeniləmə (5.2.2 → son 6.x)
 - [x] Log: `%APPDATA%\Korbelyn\Sezryn\logs\` – işlənməyən xətalar stack trace ilə yazılsın
