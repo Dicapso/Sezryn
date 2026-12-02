@@ -11,7 +11,7 @@ public sealed class Document
     readonly string _untitledName = $"Adsız {++_untitled}";
 
     string _newline = "\r\n", _stamp = "";
-    bool _bom;
+    Encoding _encoding = TextFile.Utf8(false);
     Lang _lang;
 
     public CodeEditor Editor { get; } = new();
@@ -35,6 +35,11 @@ public sealed class Document
 
     public string Name => FilePath == null ? _untitledName : Path.GetFileName(FilePath);
     public string Extension => Languages.Get(Language).Extensions[0];
+    /// <summary>Status sətri üçün: "UTF-8 · CRLF".</summary>
+    public string Format => $"{TextFile.Name(_encoding)} · {(_newline == "\n" ? "LF" : "CRLF")}";
+
+    /// <summary>Mətn faylın kodlaşdırmasında yazıla bilmirsə, növbəti saxlama UTF-8 olacaq.</summary>
+    public void UseUtf8() => _encoding = TextFile.Utf8(false);
 
     public Lang Language
     {
@@ -79,21 +84,17 @@ public sealed class Document
         return doc;
     }
 
-    static (string Text, bool Bom, string Newline, string Stamp) Read(string path)
+    static (string Text, Encoding Encoding, string Newline, string Stamp) Read(string path)
     {
         var stamp = SafePath.Stamp(path);
-        var bytes = File.ReadAllBytes(path);
-        var skip = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
-        string text;
-        try { text = new UTF8Encoding(false, true).GetString(bytes, skip, bytes.Length - skip); }
-        catch (DecoderFallbackException) { throw new InvalidDataException("Fayl UTF-8 deyil. Korlanmasın deyə açılmadı."); }
+        var (text, encoding) = TextFile.Decode(File.ReadAllBytes(path));
         var newline = text.Contains("\r\n") || !text.Contains('\n') ? "\r\n" : "\n";
-        return (text.Replace("\r\n", "\n").Replace("\n", "\r\n"), skip > 0, newline, stamp);
+        return (text.Replace("\r\n", "\n").Replace("\n", "\r\n"), encoding, newline, stamp);
     }
 
-    void Load((string Text, bool Bom, string Newline, string Stamp) read)
+    void Load((string Text, Encoding Encoding, string Newline, string Stamp) read)
     {
-        (Saved, _bom, _newline, _stamp) = read;
+        (Saved, _encoding, _newline, _stamp) = read;
         Text = Saved;
         Editor.Box.Text = Saved;
         Refresh();
@@ -120,7 +121,8 @@ public sealed class Document
     public void Save(string path)
     {
         path = Path.GetFullPath(path);
-        File.WriteAllText(path, Text.Replace("\r\n", "\n").Replace("\n", _newline), new UTF8Encoding(_bom));
+        // EncoderFallbackException: mətn bu kodlaşdırmada yazıla bilmir, fayla toxunulmur
+        File.WriteAllBytes(path, TextFile.Encode(Text.Replace("\r\n", "\n").Replace("\n", _newline), _encoding));
         if (FilePath != null) Workspace.SetOpen(FilePath, null);
         if (!string.Equals(FilePath, path, StringComparison.OrdinalIgnoreCase))
         {

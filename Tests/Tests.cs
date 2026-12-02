@@ -132,6 +132,31 @@ foreach (var (lang, source) in clean)
     var found = await Engine.Analyze(source, lang);
     Report(found.Count == 0, $"[yalançı xəta {lang}] {source} :: {string.Join(" | ", found.Select(p => p.Message))}");
 }
+// kodlaşdırma: oxunan fayl eyni baytlarla geri yazılmalıdır
+foreach (var (name, bytes) in new (string, byte[])[]
+{
+    ("UTF-8", "Salam, dünya ə\r\n"u8.ToArray()),
+    ("UTF-8 BOM", [0xEF, 0xBB, 0xBF, .. "ə ş ğ\n"u8.ToArray()]),
+    ("UTF-16 LE BOM", [0xFF, 0xFE, .. System.Text.Encoding.Unicode.GetBytes("ə x = 1;\r\n")]),
+    ("UTF-16 BE BOM", [0xFE, 0xFF, .. System.Text.Encoding.BigEndianUnicode.GetBytes("ə x = 1;\r\n")]),
+    ("UTF-16 LE", System.Text.Encoding.Unicode.GetBytes("int x = 1;\r\nvar y = 2;\r\n")),
+    ("Windows-", [(byte)'a', (byte)'b', 0xE7, (byte)'d', (byte)'\n']),
+})
+{
+    var (text, encoding) = Sezryn.Editor.TextFile.Decode(bytes);
+    Report(Sezryn.Editor.TextFile.Name(encoding).StartsWith(name) && Sezryn.Editor.TextFile.Encode(text, encoding).SequenceEqual(bytes),
+        $"[kodlaşdırma] {name}: {Sezryn.Editor.TextFile.Name(encoding)} “{text}”");
+}
+Report(Throws<InvalidDataException>(() => Sezryn.Editor.TextFile.Decode([0x4D, 0x5A, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04, 0x01])), "[kodlaşdırma] ikili fayl açılmır");
+Report(Throws<System.Text.EncoderFallbackException>(() => Sezryn.Editor.TextFile.Encode("ab ə 😀", Sezryn.Editor.TextFile.Legacy)),
+    "[kodlaşdırma] köhnə kod səhifəsində olmayan simvol səssizcə ? olmur");
+
+static bool Throws<T>(Action action) where T : Exception
+{
+    try { action(); return false; }
+    catch (T) { return true; }
+}
+
 Console.WriteLine($"KEÇDİ {passed} / {passed + failed}");
 foreach (var (lang, ms) in times) Console.WriteLine($"{lang}: median {ms.Order().ElementAt(ms.Count / 2)} ms, max {ms.Max()} ms");
 

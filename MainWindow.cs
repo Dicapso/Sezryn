@@ -22,6 +22,7 @@ public sealed partial class MainWindow : Window
     readonly ComboBox _langs = new() { Width = 120, Margin = new Thickness(12, 0, 0, 0), VerticalContentAlignment = VerticalAlignment.Center };
     readonly ListBox _list = new() { Background = Theme.Panel, BorderThickness = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Stretch };
     readonly TextBlock _status = new() { Margin = new Thickness(10, 5, 10, 5), Foreground = Theme.Muted };
+    readonly TextBlock _format = new() { Margin = new Thickness(10, 5, 6, 5), Foreground = Theme.Muted, ToolTip = "Faylın kodlaşdırması və sətir sonu; saxlayanda eyni qalır" };
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(300) };
     bool _syncing, _asking;
 
@@ -91,6 +92,8 @@ public sealed partial class MainWindow : Window
         var maker = Brand.Maker();
         DockPanel.SetDock(maker, Dock.Right);
         bottom.Children.Add(maker);
+        DockPanel.SetDock(_format, Dock.Right);
+        bottom.Children.Add(_format);
         _status.TextTrimming = TextTrimming.CharacterEllipsis;
         bottom.Children.Add(_status);
         DockPanel.SetDock(bottom, Dock.Bottom);
@@ -303,7 +306,14 @@ public sealed partial class MainWindow : Window
         try
         {
             var moved = path != doc.FilePath;
-            doc.Save(path);
+            try { doc.Save(path); }
+            catch (System.Text.EncoderFallbackException)
+            {
+                if (Ask($"Mətndə {doc.Format.Split(' ')[0]} kodlaşdırmasında olmayan simvol var.\n\nFayl UTF-8 kimi saxlanılsın?",
+                        MessageBoxButton.YesNo, "Kodlaşdırma") != MessageBoxResult.Yes) return false;
+                doc.UseUtf8();
+                doc.Save(path);
+            }
             if (doc == Current)
             {
                 _syncing = true;
@@ -475,6 +485,7 @@ public sealed partial class MainWindow : Window
     void ShowTabs()
     {
         _tabs.Show(Documents, Current);
-        Title = $"{(Current.Dirty ? "● " : "")}{Current.Name} - {Brand.Product}";
+        _format.Text = Current.Format;
+        Title =$"{(Current.Dirty ? "● " : "")}{Current.Name} - {Brand.Product}";
     }
 }
