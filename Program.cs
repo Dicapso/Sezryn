@@ -9,6 +9,9 @@ public static class Program
     {
         Brand.MoveOldSettings();
         Log.Prune();
+        Settings.Persist = true;
+        Settings.Load();
+        Session.Claim();
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             if (e.ExceptionObject is Exception x) Log.Error(x, "AppDomain");

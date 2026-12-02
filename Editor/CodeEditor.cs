@@ -12,11 +12,10 @@ namespace Sezryn.Editor;
 public sealed class CodeEditor : Grid
 {
     const double Gutter = 60;
-    static readonly FontFamily Mono = new("Consolas");
 
     public TextBox Box { get; } = new()
     {
-        AcceptsReturn = true, AcceptsTab = true, FontFamily = Mono, FontSize = 16,
+        AcceptsReturn = true, AcceptsTab = true, FontFamily = new FontFamily(Settings.Current.FontFamily), FontSize = Settings.Current.FontSize,
         HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         Background = Theme.Back, Foreground = Brushes.Transparent, CaretBrush = Theme.Accent,
         SelectionBrush = Theme.Selection, BorderThickness = new Thickness(0),
@@ -102,6 +101,19 @@ public sealed class CodeEditor : Grid
             Dispatcher.BeginInvoke(_layer.InvalidateVisual, System.Windows.Threading.DispatcherPriority.Background);
             e.Handled = true;
         };
+
+        ApplySettings();
+        // yalnız ağacda olanda abunə: bağlanan tab yaddaşda qalmasın
+        Loaded += (_, _) => { Settings.Changed -= ApplySettings; Settings.Changed += ApplySettings; ApplySettings(); };
+        Unloaded += (_, _) => Settings.Changed -= ApplySettings;
+    }
+
+    void ApplySettings()
+    {
+        var s = Settings.Current;
+        if (Box.FontFamily.Source != s.FontFamily) Box.FontFamily = new FontFamily(s.FontFamily);
+        Box.FontSize = s.FontSize;
+        _layer.InvalidateVisual();
     }
 
     public Lang CodeLanguage => _lang;
@@ -332,7 +344,7 @@ public sealed class CodeEditor : Grid
             if (last >= count) { last = count - 1; RenderLater(); }
 
             var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            var face = new Typeface(Mono, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+            var face = new Typeface(box.FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
             FormattedText Format(string s, Brush brush, double size) =>
                 new(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, size, brush, dpi);
 

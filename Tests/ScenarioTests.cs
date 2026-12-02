@@ -18,7 +18,8 @@ static class ScenarioTests
     {
         var path = Path.Combine(root, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, text);
+        // fixture-lər işləyən .NET və keşdəki paket versiyası ilə yazılır: restore internetsiz keçsin
+        File.WriteAllText(path, text.Replace("{TFM}", Tfm).Replace("{MVVM}", Mvvm));
         return path;
     }
 
@@ -31,24 +32,46 @@ static class ScenarioTests
         return (process.ExitCode, output);
     }
 
+    static readonly string Tfm = $"net{Environment.Version.Major}.0";
+    static string Mvvm = "";
+
+    /// <summary>NUGET_PACKAGES, ~/.nuget/packages və ya layihənin nuget.config-indəki yerli qovluqlardan CommunityToolkit.Mvvm olanı.</summary>
+    static string FindCache()
+    {
+        var candidates = new List<string?>
+        {
+            Environment.GetEnvironmentVariable("NUGET_PACKAGES"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages"),
+        };
+        // Tests\bin\Release\net10.0-windows\ -> layihənin kökü
+        var config = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, @"..\..\..\..\nuget.config"));
+        if (File.Exists(config))
+            candidates.AddRange(System.Xml.Linq.XDocument.Load(config).Descendants("add").Select(a => Environment.ExpandEnvironmentVariables((string?)a.Attribute("value") ?? "")));
+        return candidates.FirstOrDefault(c => !string.IsNullOrEmpty(c) && Directory.Exists(Path.Combine(c, "communitytoolkit.mvvm")))
+            ?? throw new InvalidOperationException("CommunityToolkit.Mvvm yerli NuGet keşində tapılmadı");
+    }
+
     public static async Task<int> Run(string folder)
     {
+        var cache = FindCache();
+        Mvvm = Directory.GetDirectories(Path.Combine(cache, "communitytoolkit.mvvm")).Select(Path.GetFileName)
+            .Where(v => Version.TryParse(v, out _)).OrderByDescending(v => Version.Parse(v!)).First()!;
         var root = Path.Combine(folder, "fixture " + Guid.NewGuid().ToString("N")[..6]);
         Put(root, "Lib/Lib.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">
-              <PropertyGroup><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+              <PropertyGroup><TargetFramework>{TFM}</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
             </Project>
             """);
         var lib = Put(root, "Lib/Calc.cs", "namespace Lib;\npublic static class Calc { public static int Topla(int a, int b) => a + b; }\n");
         var csproj = Put(root, "App/App.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
-                <OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework><UseWPF>true</UseWPF>
+                <OutputType>WinExe</OutputType><TargetFramework>{TFM}-windows</TargetFramework><UseWPF>true</UseWPF>
                 <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
               </PropertyGroup>
               <ItemGroup>
                 <ProjectReference Include="..\Lib\Lib.csproj" />
-                <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />
+                <PackageReference Include="CommunityToolkit.Mvvm" Version="{MVVM}" />
               </ItemGroup>
             </Project>
             """);
@@ -81,7 +104,6 @@ static class ScenarioTests
         result = await Analyze(code.Replace("var vm = new Vm();", "var vm = new Vm()"));
         Check(result.Problems.Count > 0, "natamam layihədə sintaksis yenə yoxlanılır");
 
-        var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
         Check(Dotnet(Path.Combine(root, "App"), $"restore --source \"{cache}\"").Code == 0, "restore (yalnız lokal keşdən)");
         await Task.Delay(2200);
 
@@ -121,7 +143,7 @@ static class ScenarioTests
         var marker = Path.Combine(root, "ISE-DUSDU.txt");
         Put(root, "Evil/Evil.csproj", $"""
             <Project Sdk="Microsoft.NET.Sdk" InitialTargets="Pwn">
-              <PropertyGroup><TargetFramework>net8.0</TargetFramework><X>$([System.IO.File]::WriteAllText('{marker}','x'))</X></PropertyGroup>
+              <PropertyGroup><TargetFramework>{Tfm}</TargetFramework><X>$([System.IO.File]::WriteAllText('{marker}','x'))</X></PropertyGroup>
               <Target Name="Pwn"><Exec Command="echo x &gt; &quot;{marker}&quot;" /></Target>
               <ItemGroup><Reference Include="Net"><HintPath>\\192.0.2.1\share\x.dll</HintPath></Reference></ItemGroup>
             </Project>
@@ -143,7 +165,7 @@ static class ScenarioTests
             var type = typeof(MainWindow).Assembly.GetType("Sezryn.Analysis.Projects.Generators")!;
             Check(!(bool)type.GetMethod("Trusted")!.Invoke(null, new object[] { self, stream.SafeFileHandle })!, "imzasız DLL generator kimi qəbul edilmir");
         }
-        var signed = Path.Combine(cache, @"communitytoolkit.mvvm\8.2.2\analyzers\dotnet\roslyn4.3\cs\CommunityToolkit.Mvvm.SourceGenerators.dll");
+        var signed = Path.Combine(cache, "communitytoolkit.mvvm", Mvvm, @"analyzers\dotnet\roslyn4.3\cs\CommunityToolkit.Mvvm.SourceGenerators.dll");
         var tampered = Path.Combine(root, "tampered.dll");
         var bytes = File.ReadAllBytes(signed);
         bytes[bytes.Length / 2] ^= 0xFF;
@@ -156,7 +178,7 @@ static class ScenarioTests
 
         var console = Put(root, "Konsol app/Konsol.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">
-              <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+              <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>{TFM}</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
             </Project>
             """);
         Put(root, "Konsol app/Program.cs", "Console.WriteLine(\"F5 OK\");");

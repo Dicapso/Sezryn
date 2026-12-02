@@ -44,11 +44,11 @@ Tarix: 2026-12-02 · Versiya: 0.9.0
 
 ### Mərhələ 1 – Tez qazanclar (1–2 həftə)
 README-dəki "Məhdudiyyətlər" siyahısından ucuz olanlar:
-- [ ] Sessiyanı yadda saxlamaq (açıq tablar, kursor, saxlanmamış mətn – crash-dan bərpa)
-- [ ] Son açılan fayllar siyahısı
-- [ ] UTF-8-dən başqa kodlaşdırmalar (UTF-16, BOM-suz Windows-1251/1254 aşkarlanması)
-- [ ] Parametrlər pəncərəsi (şrift, tab ölçüsü, tema) – indi hər şey koddadır
-- [ ] Python/JS workerlərini daimi proses etmək (kernel kimi stdin/stdout protokolu) → analiz 10–20 ms
+- [x] Sessiyanı yadda saxlamaq (açıq tablar, kursor, saxlanmamış mətn – crash-dan bərpa)
+- [x] Son açılan fayllar siyahısı
+- [x] UTF-8-dən başqa kodlaşdırmalar (UTF-16, BOM-suz Windows-1251/1254 aşkarlanması)
+- [x] Parametrlər pəncərəsi: şrift, ölçü, sessiya (tab ölçüsü və tema → Mərhələ 2, AvalonEdit ilə)
+- [x] Python/JS workerlərini daimi proses etmək (kernel kimi stdin/stdout protokolu) → analiz 10–20 ms
 
 ### Mərhələ 2 – Redaktor nüvəsi (3–5 həftə) ✱ strateji qərar
 `TextBox`-dan çıxmaq. İki yol:

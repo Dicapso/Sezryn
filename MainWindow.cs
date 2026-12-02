@@ -24,6 +24,10 @@ public sealed partial class MainWindow : Window
     readonly TextBlock _status = new() { Margin = new Thickness(10, 5, 10, 5), Foreground = Theme.Muted };
     readonly TextBlock _format = new() { Margin = new Thickness(10, 5, 6, 5), Foreground = Theme.Muted, ToolTip = "Faylın kodlaşdırması və sətir sonu; saxlayanda eyni qalır" };
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(300) };
+    readonly Border _notice = new();
+    readonly TextBlock _noticeText = new();
+    /// <summary>Yazı dayanandan 2 saniyə sonra sessiya (saxlanmamış mətnlə) diskə yazılır.</summary>
+    readonly DispatcherTimer _backup = new() { Interval = TimeSpan.FromSeconds(2) };
     bool _syncing, _asking;
 
     public MainWindow(params string[] files)
@@ -44,7 +48,7 @@ public sealed partial class MainWindow : Window
             CommandBindings.Add(new CommandBinding(command, (_, _) => action()));
             InputBindings.Add(new KeyBinding(command, key, mods));
         }
-        void Add(string label, string keys, Action action, bool accent = false)
+        Button Add(string label, string keys, Action action, bool accent = false)
         {
             var button = new Button
             {
@@ -54,10 +58,13 @@ public sealed partial class MainWindow : Window
             };
             button.Click += (_, _) => action();
             bar.Children.Add(button);
+            return button;
         }
 
         Add("Yeni", "Ctrl+N / Ctrl+T", New);
         Add("Aç", "Ctrl+O", OpenDialog);
+        Button? recent = null;
+        recent = Add("Son ▾", "Son açılan fayllar", () => ShowRecent(recent!));
         Add("Saxla", "Ctrl+S", () => Save(Current));
         Add("Fərqli saxla", "Ctrl+Shift+S", () => Save(Current, true));
         Add("Hamısını saxla", "Ctrl+Alt+S", SaveAll);
@@ -72,10 +79,12 @@ public sealed partial class MainWindow : Window
         Bind(Key.F8, ModifierKeys.None, FixAll);
         Bind(Key.F5, ModifierKeys.None, () => _ = RunAll(Current));
         Bind(Key.F5, ModifierKeys.Control, Run);
+        Bind(Key.OemComma, ModifierKeys.Control, OpenSettings);
         foreach (var info in Languages.All) _langs.Items.Add(info.Name);
         bar.Children.Add(_langs);
         BuildRunBar(bar);
         BuildSqlBar(bar);
+        Add("⚙", "Parametrlər (Ctrl+,)", OpenSettings);
 
         var top = new DockPanel();
         var brand = Brand.Header();
@@ -86,6 +95,9 @@ public sealed partial class MainWindow : Window
         root.Children.Add(top);
         DockPanel.SetDock(_tabs, Dock.Top);
         root.Children.Add(_tabs);
+        var notice = BuildNotice();
+        DockPanel.SetDock(notice, Dock.Top);
+        root.Children.Add(notice);
         DockPanel.SetDock(Finder, Dock.Top);
         root.Children.Add(Finder);
         var bottom = new DockPanel();
@@ -132,15 +144,26 @@ public sealed partial class MainWindow : Window
         SizeChanged += (_, _) => { if (IsLoaded) Editor.ClosePopups(); };
         Deactivated += (_, _) => Editor.ClosePopups();
         Activated += (_, _) => Returned();
-        Closing += (_, e) => e.Cancel = !ConfirmAll();
+        Closing += (_, e) =>
+        {
+            e.Cancel = !ConfirmAll();
+            if (!e.Cancel) SaveSession(true);
+        };
+        _backup.Tick += (_, _) =>
+        {
+            _backup.Stop();
+            SaveSession(false);
+        };
         Closed += (_, _) =>
         {
             _timer.Stop();
+            _backup.Stop();
             foreach (var doc in Documents) doc.Close();
             ScriptWorker.StopAll();
         };
         Loaded += (_, _) =>
         {
+            RestoreSession();
             Open(files);
             Editor.Box.Focus();
             Schedule();
@@ -183,8 +206,10 @@ public sealed partial class MainWindow : Window
             doc.Work?.Cancel();
             if (doc == Current) Schedule();
             else ShowTabs();
+            BackupLater();
         };
         Select(doc);
+        BackupLater();
     }
 
     public void Select(Document doc)
@@ -227,6 +252,7 @@ public sealed partial class MainWindow : Window
         else if (doc == Current) Select(Documents[Math.Min(index, Documents.Count - 1)]);
         else Schedule();
         ShowTabs();
+        BackupLater();
         return true;
     }
 
@@ -274,6 +300,7 @@ public sealed partial class MainWindow : Window
                 var blank = Documents.Count == 1 && Current is { FilePath: null, Text.Length: 0 } ? Current : null;
                 Insert(doc);
                 if (blank != null) CloseTab(blank);
+                Settings.AddRecent(full);
             }
             catch (Exception e) { Ask($"{path}\n\n{e.Message}", MessageBoxButton.OK, "Fayl açılmadı"); }
         }
@@ -314,6 +341,7 @@ public sealed partial class MainWindow : Window
                 doc.UseUtf8();
                 doc.Save(path);
             }
+            Settings.AddRecent(path);
             if (doc == Current)
             {
                 _syncing = true;

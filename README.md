@@ -28,6 +28,19 @@ Paketlər yalnız yerli NuGet keşindən gəlir (`nuget.config`).
 | Ctrl+N / O / S | Yeni / Aç / Saxla |
 | Ctrl+Shift+S | Fərqli saxla |
 | Ctrl+təkər | Şriftin ölçüsü |
+| Ctrl+, | Parametrlər (şrift, ölçü, sessiya) |
+
+## Sessiya, son fayllar, kodlaşdırma
+
+- **Sessiya:** açılışda əvvəlki tablar, kursor yeri və notebook rejimi qayıdır (⚙ Parametrlərdə söndürmək olar).
+  İşləyərkən saxlanmamış mətn 2 saniyədən bir `%LOCALAPPDATA%\Korbelyn\Sezryn\session.json`-a yazılır:
+  proqram çöksə, növbəti açılışda bərpa olunur, diskdəki fayl isə toxunulmaz qalır. Normal bağlananda yalnız fayl yolları saxlanır.
+  Bir neçə Sezryn açıqdırsa, sessiyanı birinci açılan idarə edir.
+- **Son ▾:** son 15 fayl.
+- **Kodlaşdırma:** UTF-8 (BOM ilə və ya BOM-suz), UTF-16 LE/BE, sistemin köhnə kod səhifəsi (məsələn Windows-1254, Windows-1251).
+  Fayl öz kodlaşdırması və sətir sonu (CRLF/LF) ilə saxlanır, bunlar aşağı sətirdə görünür. Köhnə kod səhifəsində olmayan simvol (məsələn, ə) yazılanda UTF-8 təklif olunur.
+  İkili (binary) fayllar açılmır.
+- **Xəta logu:** `%LOCALAPPDATA%\Korbelyn\Sezryn\logs\`.
 
 ## Avtomatik tamamlama
 
@@ -149,16 +162,19 @@ Generator yalnız etibarlı Microsoft/.NET Foundation imzası ilə və ya .NET q
 - PowerShell-də `Read-Host` və C#-da `Console.ReadLine` proqramın içində işləmir: Ctrl+F5 ilə xarici konsolda işlədin.
 - Python və JS-də üçüncü tərəf kitabxanaların metodları yoxlanılmır.
 - Python və JS-də ad yoxlaması qaydalara əsaslanır, dinamik kodda nadir yalançı xəbərdarlıq ola bilər.
-- Yalnız UTF-8 fayllar açılır.
 - `dynamic` və tipi bilinməyən dəyərlərdə tamamlama məhduddur.
 - Bütün layihədə axtarış, "tərifə keç" və adın layihə üzrə dəyişdirilməsi yoxdur.
-- Proqram bağlananda açıq tabların siyahısı yadda saxlanmır.
 
 ## Yığma və test
 
-    dotnet publish Sezryn.csproj -c Release -o app
-    bash run-tests.sh
+    .\build.ps1          # vahid testlər + app\ qovluğuna publish (proqram bağlı olmalıdır)
+    .\build.ps1 -Full    # + Python stdlib və npm fayllarında yalançı xəta yoxlaması
+
+Ayrı test rejimləri (UI testləri pəncərə açır):
+
     Tests\bin\Release\net10.0-windows\Tests.exe --ui <qovluq>
+    Tests\bin\Release\net10.0-windows\Tests.exe --session <qovluq>
+    Tests\bin\Release\net10.0-windows\Tests.exe --exec <qovluq>
     Tests\bin\Release\net10.0-windows\Tests.exe --scenarios <qovluq>
     Tests\bin\Release\net10.0-windows\Tests.exe --features <qovluq>
     Tests\bin\Release\net10.0-windows\Tests.exe --languages <qovluq> [real fayllar]

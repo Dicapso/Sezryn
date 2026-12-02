@@ -15,6 +15,7 @@ if (args.FirstOrDefault() == "--sqlui-live") return LiveSqlUiTest.Run(args[1], a
 if (args.FirstOrDefault() == "--repro") return ReproSqlTest.Run(args[1]);
 if (args.FirstOrDefault() == "--exec") return await ExecutionTests.Run(args[1]);
 if (args.FirstOrDefault() == "--brand") return BrandTest.Run(args[1]);
+if (args.FirstOrDefault() == "--session") return SessionTest.Run(args[1]);
 if (args.FirstOrDefault() == "--theme") return ThemeTest.Run(args[1]);
 if (args.FirstOrDefault() == "--keys") return KeyboardTest.Run(args[1]);
 if (args.FirstOrDefault() == "--scenarios") return await ScenarioTests.Run(args[1]);
