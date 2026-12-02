@@ -38,7 +38,7 @@ Tarix: 2026-12-02 · Versiya: 0.9.0
 - [x] Uzaq repo: github.com/Dicapso/Sezryn (public)
 - [x] .NET 10-a keçid (`net10.0-windows`), Roslyn-u sabit versiyalı paket və ya SDK-pin (`global.json`) ilə bağlamaq
 - [ ] `Microsoft.Data.SqlClient` yeniləmə (5.2.2 → son 6.x)
-- [x] Log: `%APPDATA%\Korbelyn\Sezryn\logs\` – işlənməyən xətalar stack trace ilə yazılsın
+- [x] Log: `%LOCALAPPDATA%\Korbelyn\Sezryn\logs\` – işlənməyən xətalar stack trace ilə yazılsın
 - [x] Build skripti: publish + testlər bir əmrlə; test build-i ayrı çıxış qovluğuna
 - [x] `CHANGELOG.md` başlamaq
 
