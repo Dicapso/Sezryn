@@ -16,6 +16,7 @@ public sealed class Settings
     public int TabSize { get; set; } = 4;
     public bool WordWrap { get; set; }
     public bool ShowWhitespace { get; set; }
+    public bool ShowMinimap { get; set; } = true;
     public List<string> Recent { get; set; } = new();
 
     /// <summary>Yalnız Program.Main true edir: testlər istifadəçinin ayarlarını və sessiyasını oxumur, yazmır.</summary>
@@ -83,7 +84,7 @@ public sealed class Settings
     public Settings Copy() => new()
     {
         FontFamily = FontFamily, FontSize = FontSize, RestoreSession = RestoreSession, TabSize = TabSize, WordWrap = WordWrap,
-        ShowWhitespace = ShowWhitespace, Recent = Recent.ToList(),
+        ShowWhitespace = ShowWhitespace, ShowMinimap = ShowMinimap, Recent = Recent.ToList(),
     };
 }
 

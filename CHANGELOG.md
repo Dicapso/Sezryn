@@ -18,7 +18,12 @@ Format: hər versiyada **Əlavə**, **Dəyişdi**, **Düzəldi** və performans 
 - Redaktor nüvəsi AvalonEdit 6.3 (MIT): kod qatlama (blok, Python girintisi, XML/HTML teqləri, `#region`), sütun seçimi (Alt+siçan), kursor sətrinin vurğusu, virtual çəkilmə
 - Parametrlər: tab ölçüsü (2/4/8), sətir bükmə, boşluqların görünməsi
 - İnkremental rəngləmə: yazanda yalnız dəyişən yer yenidən skan olunur, skaner köhnə tokenlərlə üst-üstə düşəndə dayanır (C#, Python, JS, JSON)
-- Testlər: hissəli skanın tam skanla eyniliyi (4 dil × təsadüfi redaktələr), yeni ayarların redaktora tətbiqi
+- Testlər: hissəli skanın tam skanla eyniliyi (6 dil × təsadüfi redaktələr), yeni ayarların redaktora tətbiqi
+- Çoxlu kursor: Ctrl+Alt+klik, Ctrl+Alt+↑/↓, Ctrl+D (seçilmiş sözün növbəti təkrarı); bir Ctrl+Z hamısını geri alır
+- Minimap (sağda, klik və sürükləmə ilə keçid; Parametrlərdə söndürülür)
+- Çox uzun sətirlərin 2000 simvoldan sonrası “… +N simvol” bloku kimi gizlənir, kursor girəndə açılır
+- SQL və PowerShell üçün də inkremental rəngləmə; XML/HTML/CSS-də böyük faylın dəqiq rəngi fasilədə fonda hesablanır
+- Testlər: qatlamanın kliklə bağlanması, çoxlu kursor, minimap, uzun sətir, böyük HTML
 
 ### Dəyişdi
 - `TextBox` əsaslı redaktor AvalonEdit-ə köçürüldü; axtarış nəticələri, mötərizə cütü və dalğalı xətlər artıq ayrıca overlay deyil, redaktorun öz qatlarında çəkilir
@@ -33,11 +38,14 @@ Format: hər versiyada **Əlavə**, **Dəyişdi**, **Düzəldi** və performans 
 - Build `app\` qovluğundakı köhnə DLL-ləri istinad kimi götürürdü
 - Python: `@global_enum` üzvləri qlobal ad sayılır
 - Ctrl+T ilə açılan yeni tabda fokus redaktora düşmürdü (yazılan mətn itirdi)
+- Minify olunmuş tək sətirlik faylı (yüz minlərlə simvol) açanda redaktor donurdu
+- AvalonEdit-in qatlama meneceri hər hərfdə onu əhatə edən blokun (class) bütün görünən sətirlərini yenidən qururdu; menecer artıq yalnız bağlı blok olanda TextView-ya qoşulur
+- Yazarkən hər hərfdə bütün mətn yeni sətir kimi yaradılırdı (lexer, tamamlama, sənədin "dəyişib" yoxlaması)
 - Ssenari testləri yerli NuGet keşini `nuget.config`-dən tapır, fixture-lər işləyən .NET-i hədəfləyir
 
 Performans (vahid testlər, 83/83, .NET 10): C# median 21 ms / max 605 ms, **Python 3 / 183 ms** (əvvəl 94), **JavaScript 2 / 69 ms** (əvvəl 79), JSON 0 / 7 ms.
 Real fayllar (Python stdlib 120 + npm 120): 0 yalançı xəta, median 5 ms.
-50 000 sətirlik C# faylında bir hərf (çəkilmə daxil): **median 13 ms** (tam skanla 89 ms idi).
+50 000 sətirlik C# faylında bir hərf (çəkilmə daxil): **median 1.2 ms, p95 ~7 ms** (əvvəl 89 / 118 ms).
 
 ## [0.9.0] – 2026-11-24
 

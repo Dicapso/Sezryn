@@ -127,6 +127,11 @@ static class SessionTest
         next.WordWrap = next.ShowWhitespace = false;
         Settings.Apply(next);
         Check(o.Options.IndentationSize == 2 && !o.WordWrap && !o.Options.ShowSpaces, "ayarlar geri qaytarıldı");
+        Check(w2.Editor.Minimap.Visibility == System.Windows.Visibility.Visible, "minimap susmaya görə görünür");
+        next = Settings.Current.Copy();
+        next.ShowMinimap = false;
+        Settings.Apply(next);
+        Check(w2.Editor.Minimap.Visibility == System.Windows.Visibility.Collapsed, "minimap ayarla gizlənir");
 
         MarkClean(w2);
         w2.Close();

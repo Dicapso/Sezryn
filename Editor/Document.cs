@@ -17,7 +17,8 @@ public sealed class Document
     public CodeEditor Editor { get; } = new();
     public string? FilePath { get; private set; }
     public string Saved { get; private set; } = "";
-    public string Text { get; private set; } = "";
+    /// <summary>AvalonEdit mətni dəyişənə qədər keşləyir: oxumayan olmasa, yazarkən böyük sətir yaradılmır.</summary>
+    public string Text => Editor.Box.Text;
     public bool Dirty { get; private set; }
     public ProjectInfo? Project { get; set; }
     /// <summary>null: analiz hələ bitməyib.</summary>
@@ -55,18 +56,28 @@ public sealed class Document
     public Document()
     {
         // abunə MainWindow-dan əvvəldir: orada Text artıq təzədir
+        _sync.Tick += (_, _) => { _sync.Stop(); SyncWorkspace(); };
         Editor.Edited += () =>
         {
-            Text = Editor.Box.Text;
             Found = null;
-            Refresh();
+            Refresh(false);
         };
         Editor.Completions = (text, at, explicitly, ct) => Analysis.Completion.Completer.Complete(text, Language, FilePath, at, explicitly, ct, Sql);
     }
 
-    void Refresh()
+    /// <summary>Layihənin digər faylları bu faylın saxlanmamış mətnini görsün (yazarkən hər hərfdə yox).</summary>
+    readonly System.Windows.Threading.DispatcherTimer _sync = new() { Interval = TimeSpan.FromMilliseconds(250) };
+
+    void Refresh(bool now = true)
     {
-        Dirty = Text != Saved;
+        // uzunluq fərqlidirsə mətni müqayisə etməyə (və yaratmağa) ehtiyac yoxdur
+        Dirty = Editor.Box.Document.TextLength != Saved.Length || Text != Saved;
+        _sync.Stop();
+        if (now) SyncWorkspace(); else _sync.Start();
+    }
+
+    void SyncWorkspace()
+    {
         if (FilePath != null) Workspace.SetOpen(FilePath, Dirty ? Text : null);
     }
 
@@ -95,7 +106,6 @@ public sealed class Document
     void Load((string Text, Encoding Encoding, string Newline, string Stamp) read)
     {
         (Saved, _encoding, _newline, _stamp) = read;
-        Text = Saved;
         Editor.Box.Text = Saved;
         Refresh();
     }
@@ -143,6 +153,7 @@ public sealed class Document
         Running?.Cancel();
         Kernel?.Dispose();
         Editor.ClosePopups();
+        _sync.Stop();
         if (FilePath != null) Workspace.SetOpen(FilePath, null);
     }
 }

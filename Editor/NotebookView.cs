@@ -109,7 +109,7 @@ public sealed class NotebookView : DockPanel
 
     Cell AddCell(int index, string text, string title = "", bool focus = true)
     {
-        var editor = new CodeEditor { Margin = new Thickness(0) };
+        var editor = new CodeEditor { Margin = new Thickness(0), AllowMinimap = false };
         editor.SetLanguage(_doc.Language);
         editor.Box.Text = text;
         editor.ClearUndo();

@@ -21,7 +21,8 @@ public static class Lexer
         lang >= Lang.Sql ? LexerMore.Scan(s, lang) : Scan(s, lang, 0, '\0', null);
 
     /// <summary>Bu dillərdə tokenlər arasında skanerin vəziyyəti yalnız mövqe və <see cref="LastOf"/>-dur, ona görə hissə-hissə skan etmək olar.</summary>
-    public static bool Resumable(Lang lang) => lang < Lang.Sql;
+    /// <remarks>XML, HTML və CSS-də vəziyyət var (teqin içi, script/style, blok dərinliyi): onlar fonda tam skan olunur.</remarks>
+    public static bool Resumable(Lang lang) => lang <= Lang.PowerShell;
 
     /// <summary>Tokendən sonra skanerin yadda saxladığı simvol (JS-də "/" regex-dir, yoxsa bölmə). Şərhlər onu dəyişmir.</summary>
     public static char LastOf(Kind kind, char first) => kind == Kind.Symbol ? first : 'a';
@@ -33,6 +34,8 @@ public static class Lexer
     /// <param name="last">JS-də regex ilə bölməni ayırmaq üçün əvvəlki tokenin <see cref="LastOf"/>-u, mətnin başında '\0'.</param>
     public static List<Token> Scan(string s, Lang lang, int from, char last, Func<Token, bool>? stop)
     {
+        if (lang == Lang.Sql) return LexerMore.Sql(s, from, stop);
+        if (lang == Lang.PowerShell) return LexerMore.PowerShell(s, from, stop);
         var tokens = new List<Token>();
         var keys = Keywords[lang];
         bool At(int i, string v) => string.CompareOrdinal(s, i, v, 0, v.Length) == 0;

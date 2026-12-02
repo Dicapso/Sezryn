@@ -26,6 +26,16 @@ public sealed class CodeEditor : Grid
     public Popup Hint { get; } = new() { Placement = PlacementMode.Relative, StaysOpen = true, AllowsTransparency = true };
     public event Action? Edited;
     public CompletionPopup Completion { get; }
+    /// <summary>Ctrl+Alt+klik, Ctrl+Alt+↑/↓, Ctrl+D.</summary>
+    public MultiCaret Carets { get; }
+    public Minimap Minimap { get; }
+    bool _allowMinimap = true;
+    /// <summary>Notebook xanalarında minimap olmur.</summary>
+    public bool AllowMinimap
+    {
+        get => _allowMinimap;
+        set { _allowMinimap = value; ApplySettings(); }
+    }
     public Func<string, int, bool, CancellationToken, Task<Analysis.Completion.CompletionList?>>? Completions { get; set; }
     public bool HasPopup => Hint.IsOpen || Completion.IsOpen;
 
@@ -38,18 +48,39 @@ public sealed class CodeEditor : Grid
     Problem? _dismissed;
     Lang _lang;
     readonly FoldingManager _folding;
+    readonly FastFoldingGenerator _folds;
+    /// <summary>Testlər üçün: qatlama meneceri və onun TextView-ya qoşulub-qoşulmadığı.</summary>
+    internal FoldingManager Folding => _folding;
+    internal FastFoldingGenerator FoldGenerator => _folds;
     readonly DispatcherTimer _foldLater = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    /// <summary>Vəziyyətli dillərdə (XML, HTML, CSS) böyük faylın tam skanı yazmağa fasilə verəndə, fonda.</summary>
+    readonly DispatcherTimer _lexLater = new() { Interval = TimeSpan.FromMilliseconds(60) };
+    int _lexVersion;
+    /// <summary>Son TextChanged-dən bəri əlavə olunan simvollar.</summary>
+    int _inserted;
+    /// <summary>Bundan böyük vəziyyətli faylda hər hərfdə tam skan edilmir.</summary>
+    internal const int BackgroundLexAbove = 100_000;
+    /// <summary>Testlər üçün.</summary>
+    internal IReadOnlyList<Token> Tokens => _tokens;
 
     public CodeEditor()
     {
         Background = Theme.Back;
+        ColumnDefinitions.Add(new ColumnDefinition());
+        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Children.Add(Box);
+        Minimap = new Minimap(Box, _tokens);
+        SetColumn(Minimap, 1);
+        Children.Add(Minimap);
         Hint.PlacementTarget = Box;
         Children.Add(Hint);
         Completion = new CompletionPopup(this);
         Children.Add(Completion.View);
 
         var area = Box.TextArea;
+        // öz idarəçiləri CodeEditor-unkulardan əvvəl qoşulmalıdır
+        Carets = new MultiCaret(Box);
+        Carets.Changed += () => { if (Carets.Active) ClosePopups(); };
         area.SelectionBrush = Theme.Selection;
         area.SelectionForeground = null;   // seçimdə də sintaksis rəngləri qalır
         area.SelectionBorder = null;
@@ -68,6 +99,7 @@ public sealed class CodeEditor : Grid
         Box.Options.EnableRectangularSelection = true;   // Alt + siçan ilə sütun seçimi
 
         _folding = FoldingManager.Install(area);
+        _folds = FastFoldingGenerator.Replace(area, _folding);
         foreach (var margin in area.LeftMargins.OfType<FoldingMargin>())
         {
             margin.FoldingMarkerBrush = Theme.Muted;
@@ -77,6 +109,7 @@ public sealed class CodeEditor : Grid
         }
         FoldingElementGenerator.TextBrush = Theme.Muted;
         _foldLater.Tick += (_, _) => { _foldLater.Stop(); UpdateFolds(); };
+        _lexLater.Tick += (_, _) => { _lexLater.Stop(); LexInBackground(); };
 
         IsVisibleChanged += (_, _) => { if (!IsVisible) ClosePopups(); };
         Box.PreviewTextInput += (_, e) =>
@@ -90,7 +123,11 @@ public sealed class CodeEditor : Grid
         };
         Box.PreviewMouseDown += (_, _) => Completion.Close();
 
-        Box.Document.Changed += (_, e) => _changes.Add((e.Offset, e.RemovalLength, e.InsertionLength));
+        Box.Document.Changed += (_, e) =>
+        {
+            _changes.Add((e.Offset, e.RemovalLength, e.InsertionLength));
+            _inserted += e.InsertionLength;
+        };
         Box.TextChanged += (_, _) =>
         {
             Rescan();
@@ -99,7 +136,10 @@ public sealed class CodeEditor : Grid
             _matches = Array.Empty<Edit>();
             Hint.IsOpen = false;
             _foldLater.Stop();
-            _foldLater.Start();
+            // fayl açılanda və ya böyük mətn yapışdırılanda uzun sətirlər ilk çəkmədən əvvəl gizlənsin
+            if (_inserted > TokenColorizer.MaxColumns) UpdateFolds();
+            else _foldLater.Start();
+            _inserted = 0;
             Edited?.Invoke();
             Dispatcher.BeginInvoke(Completion.Update, DispatcherPriority.Input);
         };
@@ -143,6 +183,7 @@ public sealed class CodeEditor : Grid
         Box.Options.IndentationSize = s.TabSize;
         Box.WordWrap = s.WordWrap;
         Box.Options.ShowSpaces = Box.Options.ShowTabs = s.ShowWhitespace;
+        Minimap.Visibility = s.ShowMinimap && _allowMinimap ? Visibility.Visible : Visibility.Collapsed;
     }
 
     public Lang CodeLanguage => _lang;
@@ -151,6 +192,7 @@ public sealed class CodeEditor : Grid
     {
         _lang = lang;
         _changes.Clear();
+        _lexVersion++;
         _tokens.Reset(Lexer.Scan(Box.Text, lang));
         Problems = new();
         Hint.IsOpen = false;
@@ -161,26 +203,63 @@ public sealed class CodeEditor : Grid
     void UpdateFolds()
     {
         var text = Box.Text;
-        // çox böyük faylda qatlama hesabı yazını ləngitməsin
-        if (text.Length > 4_000_000) { _folding.Clear(); return; }
-        _tokens.Materialize();
-        _folding.UpdateFoldings(Folds.For(text, _tokens, _lang), -1);
+        // çox böyük faylda blok qatlaması yazını ləngitməsin; uzun sətirlərin gizlədilməsi isə həmişə lazımdır
+        List<NewFolding> folds;
+        if (text.Length > 4_000_000) folds = Folds.LongLines(text);
+        else
+        {
+            _tokens.Materialize();
+            folds = Folds.For(text, _tokens, _lang);
+        }
+        // bağlı yaranan blok (uzun sətrin qalanı) menecerin TextView-ya qoşulmasını tələb edir
+        var closed = folds.Where(f => f.DefaultClosed).ToHashSet();
+        if (closed.Count > 0) _folds.Connect();
+        _folding.UpdateFoldings(folds, -1);
+        // AvalonEdit DefaultClosed-a yalnız ilk yeniləmədə baxır; Tag yalnız yeni yaranan bloka yazılır,
+        // ona görə istifadəçinin açdığı blok yenidən bağlanmır
+        if (closed.Count > 0)
+            foreach (var fold in _folding.AllFoldings)
+                if (fold.Tag is NewFolding source && closed.Contains(source)) fold.IsFolded = true;
+        // ayrı menecer TextView-nu özü yeniləmir: sol kənardakı işarələr görünən sətirlər yenidən qurulanda yaranır
+        if (!_folds.Connected) Box.TextArea.TextView.Redraw();
+    }
+
+    async void LexInBackground()
+    {
+        var version = _lexVersion;
+        var (text, lang) = (Box.Text, _lang);
+        List<Token> tokens;
+        try { tokens = await Task.Run(() => Lexer.Scan(text, lang)); }
+        catch (Exception e) { Log.Error(e, "fonda skan alınmadı"); return; }
+        // bu arada yenə yazılıbsa nəticə köhnədir: növbəti fasilə yenisini başladır
+        if (version != _lexVersion) return;
+        _tokens.Reset(tokens);
+        Box.TextArea.TextView.Redraw();
     }
 
     void Rescan()
     {
-        var text = Box.Text;
         var view = Box.TextArea.TextView;
         if (_changes.Count == 1 && Lexer.Resumable(_lang))
         {
             var (offset, removed, inserted) = _changes[0];
-            var (from, to) = _tokens.Update(text, _lang, offset, removed, inserted);
+            var (from, to) = _tokens.Update(Box.Document, _lang, offset, removed, inserted);
             // açılan şərh və ya sətir aşağıdakı sətirlərin rəngini də dəyişir
-            if (to > from) view.Redraw(from, Math.Min(to, text.Length) - from);
+            if (to > from) view.Redraw(from, Math.Min(to, Box.Document.TextLength) - from);
+        }
+        else if (_changes.Count == 1 && Box.Document.TextLength > BackgroundLexAbove)
+        {
+            // rənglər yerində sürüşür, dəqiqi fondan gəlir
+            var (offset, removed, inserted) = _changes[0];
+            _tokens.Shift(offset, removed, inserted);
+            _lexVersion++;
+            _lexLater.Stop();
+            _lexLater.Start();
         }
         else
         {
-            _tokens.Reset(Lexer.Scan(text, _lang));
+            _lexVersion++;
+            _tokens.Reset(Lexer.Scan(Box.Text, _lang));
             view.Redraw();
         }
         _changes.Clear();

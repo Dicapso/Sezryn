@@ -69,9 +69,10 @@ Bundan sonra açılır: kod qatlama, çoxlu kursor, mötərizə cütü vurğusu,
 - [x] İnkremental lexing (C#, Python, JS, JSON): 50 000 sətirdə hərf median 13 ms (əvvəl 89)
 - [x] Kod qatlama, mötərizə cütü vurğusu, sütun seçimi, kursor sətri
 - [x] Parametrlər: tab ölçüsü, sətir bükmə, boşluqlar
-- [ ] SQL/XML/HTML/PowerShell üçün də inkremental lexing (indi tam skan)
-- [ ] Hər hərfdə bütün mətnin sətir kimi yaradılmasını azaltmaq (p95 ~48 ms, GC)
-- [ ] Çoxlu kursor, minimap
+- [x] SQL və PowerShell üçün inkremental lexing; XML/HTML/CSS böyük faylda fonda tam skan
+- [x] Hər hərfdə bütün mətnin sətir kimi yaradılması aradan qaldırıldı; AvalonEdit-in qatlama yükü düzəldildi → 50 000 sətirdə hərf median 1.2 ms, p95 ~7 ms
+- [x] Çox uzun sətirlər: 650 000 simvolluq sətir 0.5 s-də açılır (əvvəl donurdu), hərf ~18 ms
+- [x] Çoxlu kursor (Ctrl+Alt+klik, Ctrl+Alt+↑/↓, Ctrl+D), minimap
 - [ ] Tema (açıq/tünd) seçimi
 
 ### Mərhələ 3 – Naviqasiya və layihə (3–4 həftə)

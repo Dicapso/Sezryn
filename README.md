@@ -28,18 +28,23 @@ Paketlər yalnız yerli NuGet keşindən gəlir (`nuget.config`).
 | Ctrl+N / O / S | Yeni / Aç / Saxla |
 | Ctrl+Shift+S | Fərqli saxla |
 | Ctrl+təkər | Şriftin ölçüsü |
-| Ctrl+, | Parametrlər (şrift, ölçü, tab ölçüsü, sətir bükmə, boşluqlar, sessiya) |
+| Ctrl+, | Parametrlər (şrift, ölçü, tab ölçüsü, sətir bükmə, boşluqlar, minimap, sessiya) |
 | Alt+siçanla seçim | Sütun (düzbucaqlı) seçim |
+| Ctrl+Alt+klik, Ctrl+Alt+↑/↓ | Əlavə kursor |
+| Ctrl+D | Seçilmiş sözün növbəti təkrarını da seç (çoxlu kursor) |
 
 ## Redaktor
 
-Redaktor nüvəsi [AvalonEdit](https://github.com/icsharpcode/AvalonEdit)-dir (MIT lisenziyası): böyük fayllar virtual çəkilir, 50 000 sətirlik faylda bir hərf yazmaq ~13 ms çəkir.
+Redaktor nüvəsi [AvalonEdit](https://github.com/icsharpcode/AvalonEdit)-dir (MIT lisenziyası): böyük fayllar virtual çəkilir, 50 000 sətirlik faylda bir hərf yazmaq ~1 ms çəkir.
 
 - **Kod qatlama:** `{ }` və `[ ]` blokları, Python girintisi, XML/HTML teqləri və çoxsətirli şərhlər, C# `#region`. Sətir nömrələrinin yanındakı ⊟ işarəsi ilə bağlanır.
 - **Mötərizə cütü:** kursorun yanındakı mötərizə və onun cütü vurğulanır (sətir və şərhlərdəkilər sayılmır).
 - Kursorun sətri vurğulanır, sətir nömrələri, sütun seçimi (Alt+siçan).
 - **Tab ölçüsü** (2/4/8), **sətir bükmə** və **boşluqların görünməsi** ⚙ Parametrlərdədir. Tab düyməsi boşluq yazır; Enter girintini saxlayır, `{`, `[`, `:` (Python), `BEGIN` (SQL) və açıq teqdən sonra artırır.
-- Rəngləmə yalnız dəyişən yerdən yenidən hesablanır (bütün fayl yox).
+- **Çoxlu kursor:** Ctrl+Alt+klik və ya Ctrl+Alt+↑/↓ əlavə kursor qoyur, Ctrl+D seçilmiş sözün növbəti təkrarını əlavə edir. Yazı, Backspace, Delete, Enter, Tab və oxlar hamısında işləyir, hamısı bir Ctrl+Z ilə geri alınır; Esc və ya adi klik sıfırlayır.
+- **Minimap:** sağda faylın kiçildilmiş görünüşü; klik və sürükləmə həmin yerə aparır (⚙ Parametrlərdə söndürülür).
+- Rəngləmə yalnız dəyişən yerdən yenidən hesablanır (bütün fayl yox). XML, HTML və CSS-də böyük faylın dəqiq rəngi yazmağa fasilə verəndə fonda hesablanır.
+- **Çox uzun sətirlər** (minify olunmuş JS, bir sətirlik JSON): ilk 2000 simvoldan sonrası “… +N simvol” kimi gizlənir və rənglənmir. Kursor ora girəndə, axtarış tapanda və ya işarəyə kliklənəndə açılır.
 
 ## Sessiya, son fayllar, kodlaşdırma
 
@@ -175,6 +180,8 @@ Generator yalnız etibarlı Microsoft/.NET Foundation imzası ilə və ya .NET q
 - Python və JS-də ad yoxlaması qaydalara əsaslanır, dinamik kodda nadir yalançı xəbərdarlıq ola bilər.
 - `dynamic` və tipi bilinməyən dəyərlərdə tamamlama məhduddur.
 - Bütün layihədə axtarış, "tərifə keç" və adın layihə üzrə dəyişdirilməsi yoxdur.
+- Çoxlu kursorda Shift+oxlarla seçimi genişləndirmək və hər kursora ayrıca yapışdırmaq yoxdur (digər düymələr əlavə kursorları sıfırlayır).
+- Redaktor WPF-dir, yalnız Windows-da işləyir.
 
 ## Yığma və test
 

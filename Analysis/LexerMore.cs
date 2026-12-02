@@ -33,8 +33,8 @@ static class LexerMore
 
     public static List<Token> Scan(string s, Lang lang) => lang switch
     {
-        Lang.Sql => Sql(s),
-        Lang.PowerShell => PowerShell(s),
+        Lang.Sql => Sql(s, 0, null),
+        Lang.PowerShell => PowerShell(s, 0, null),
         Lang.Css => Css(s, 0, s.Length),
         _ => Markup(s, lang == Lang.Html),
     };
@@ -48,10 +48,11 @@ static class LexerMore
         return i;
     }
 
-    static List<Token> Sql(string s)
+    /// <summary>Tokenlər arasında vəziyyət yoxdur: istənilən token sərhədindən davam etmək olar.</summary>
+    internal static List<Token> Sql(string s, int from, Func<Token, bool>? stop)
     {
         var tokens = new List<Token>();
-        for (var i = 0; i < s.Length;)
+        for (var i = from; i < s.Length;)
         {
             var c = s[i];
             if (char.IsWhiteSpace(c) && c < 128) { i++; continue; }
@@ -93,7 +94,9 @@ static class LexerMore
                 kind = SqlKeywords.Contains(word) || SqlTypes.Contains(word) ? Kind.Keyword : Kind.Word;
             }
             else { i++; kind = Kind.Symbol; }
-            tokens.Add(new(start, i - start, kind));
+            var token = new Token(start, i - start, kind);
+            tokens.Add(token);
+            if (stop != null && stop(token)) break;
         }
         return tokens;
     }
@@ -110,10 +113,11 @@ static class LexerMore
         return s.Length;
     }
 
-    static List<Token> PowerShell(string s)
+    /// <summary>Tokenlər arasında vəziyyət yalnız əvvəlki simvoldur (mətndən oxunur): istənilən token sərhədindən davam etmək olar.</summary>
+    internal static List<Token> PowerShell(string s, int from, Func<Token, bool>? stop)
     {
         var tokens = new List<Token>();
-        for (var i = 0; i < s.Length;)
+        for (var i = from; i < s.Length;)
         {
             var c = s[i];
             if (char.IsWhiteSpace(c) && c < 128) { i++; continue; }
@@ -179,7 +183,9 @@ static class LexerMore
                 kind = PsKeywords.Contains(s[start..i]) ? Kind.Keyword : Kind.Word;
             }
             else { i++; kind = Kind.Symbol; }
-            tokens.Add(new(start, i - start, kind));
+            var token = new Token(start, i - start, kind);
+            tokens.Add(token);
+            if (stop != null && stop(token)) break;
         }
         return tokens;
     }

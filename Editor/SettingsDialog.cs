@@ -16,6 +16,7 @@ public sealed class SettingsDialog : Window
     };
     readonly ComboBox _tab = new() { Height = 28, Width = 80, HorizontalAlignment = HorizontalAlignment.Left };
     readonly CheckBox _wrap = new() { Content = "Uzun sətirləri bük", Foreground = Theme.Text, Margin = new Thickness(0, 4, 0, 4) };
+    readonly CheckBox _minimap = new() { Content = "Sağda minimap", Foreground = Theme.Text, Margin = new Thickness(0, 4, 0, 4) };
     readonly CheckBox _spaces = new() { Content = "Boşluq və tab simvollarını göstər", Foreground = Theme.Text, Margin = new Thickness(0, 4, 0, 4) };
     readonly TextBlock _sample = new() { Text = "Console.WriteLine(\"Salam, dünya\"); // ə ş ğ ı ö ü ç 0O 1lI", Foreground = Theme.Text, Margin = new Thickness(0, 10, 0, 0) };
     readonly Settings _edit = Settings.Current.Copy();
@@ -42,6 +43,7 @@ public sealed class SettingsDialog : Window
         _tab.SelectedItem = _edit.TabSize;
         _wrap.IsChecked = _edit.WordWrap;
         _spaces.IsChecked = _edit.ShowWhitespace;
+        _minimap.IsChecked = _edit.ShowMinimap;
 
         var grid = new Grid { Margin = new Thickness(18) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
@@ -65,6 +67,7 @@ public sealed class SettingsDialog : Window
         Line("Tab ölçüsü", _tab);
         Line("Sətirlər", _wrap);
         Line("Boşluqlar", _spaces);
+        Line("Minimap", _minimap);
         Line("Sessiya", _restore);
 
         var clear = new Button
@@ -103,6 +106,7 @@ public sealed class SettingsDialog : Window
             _edit.TabSize = _tab.SelectedItem as int? ?? _edit.TabSize;
             _edit.WordWrap = _wrap.IsChecked == true;
             _edit.ShowWhitespace = _spaces.IsChecked == true;
+            _edit.ShowMinimap = _minimap.IsChecked == true;
             Settings.Apply(_edit);
             DialogResult = true;
         };

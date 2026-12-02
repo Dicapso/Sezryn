@@ -66,22 +66,25 @@ public sealed class CompletionPopup
     /// <summary>Hərf yazılanda çağırılır.</summary>
     public void Typed(char c)
     {
-        var text = _editor.Box.Text;
+        // bütün mətni yox, yalnız sətrin kursora qədərki hissəsini oxuyur: böyük faylda hər hərfdə sətir yaratmasın
+        var document = _editor.Box.Document;
         var caret = _editor.Box.CaretIndex;
-        if (caret == 0 || caret > text.Length) return;
+        if (caret == 0 || caret > document.TextLength) return;
+        var line = document.GetLineByOffset(caret);
+        var head = document.GetText(line.Offset, caret - line.Offset);
 
         var lang = _editor.CodeLanguage;
         // HTML/XML-də "<" və "</" teq siyahısını açır
-        if (c == '.' || (c is '<' or '/' && Languages.IsMarkup(lang) && text[..caret].EndsWith('<') | text[..caret].EndsWith("</")))
+        if (c == '.' || (c is '<' or '/' && Languages.IsMarkup(lang) && head.EndsWith('<') | head.EndsWith("</")))
         {
             _ = Request(caret, false);
             return;
         }
         if (!Completer.IsWord(c, lang)) { Close(); return; }
 
-        var start = Completer.WordStart(text, caret, lang);
+        var start = line.Offset + Completer.WordStart(head, head.Length, lang);
         if (start == _start) return;   // eyni söz: Update süzür
-        if (char.IsDigit(text[start])) { Close(); return; }
+        if (start >= caret || char.IsDigit(document.GetCharAt(start))) { Close(); return; }
         _ = Request(start, false);
     }
 
@@ -129,13 +132,13 @@ public sealed class CompletionPopup
     {
         if (_start < 0) return;
         var box = _editor.Box;
-        var text = box.Text;
+        var document = box.Document;
         var caret = box.CaretIndex;
-        if (caret < _start || caret > text.Length || box.SelectionLength > 0 || !box.IsKeyboardFocused) { Close(); return; }
-        var typed = text[_start..caret];
+        if (caret < _start || caret > document.TextLength || box.SelectionLength > 0 || !box.IsKeyboardFocused) { Close(); return; }
+        var typed = document.GetText(_start, caret - _start);
         if (!typed.All(c => Completer.IsWord(c, _editor.CodeLanguage))) { Close(); return; }
         // nöqtədən və ya "<"-dən sonra söz boşdursa da açıq qalır
-        if (typed.Length == 0 && !_explicit && !(_start > 0 && text[_start - 1] is '.' or '<' or '/')) { Close(); return; }
+        if (typed.Length == 0 && !_explicit && !(_start > 0 && document.GetCharAt(_start - 1) is '.' or '<' or '/')) { Close(); return; }
         if (_items == null) return;
 
         var best = Completer.Filter(_items.Items, typed);
@@ -183,7 +186,7 @@ public sealed class CompletionPopup
             case System.Windows.Input.Key.Escape: Close(); return true;
             case System.Windows.Input.Key.Tab: Commit(); return true;
             case System.Windows.Input.Key.Enter:
-                var typed = _editor.Box.Text[_start.._editor.Box.CaretIndex];
+                var typed = _editor.Box.Document.GetText(_start, _editor.Box.CaretIndex - _start);
                 // heç nə yazılmayıbsa və ya söz tamdırsa Enter yeni sətirdir
                 if (!_moved && (typed.Length == 0 || ((ListBoxItem)List.SelectedItem).Tag is CompletionItem item && item.Label == typed))
                 {

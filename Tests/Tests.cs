@@ -159,11 +159,15 @@ foreach (var (lang, seed) in new[]
     (P, "def f(x):\n    '''sənəd\n    sətri'''\n    return x  # şərh\ns = \"a\\\"b\"\n"),
     (J, "const a = b / c / d;\nconst r = /[/]x/g.test(s);\nconst t = `a ${x ? `b` : ''} c`;\n/* çox\nsətir */ f(a, /re/);\n"),
     (N, "{\"a\": [1, 2.5, true, null], \"b\": \"x\\\"y\"}\n"),
+    (Lang.Sql, "SELECT N'ə''x', [a]]b], \"c\" FROM t -- şərh\r\n/* xarici /* daxili */ */ WHERE @x = 1.5 AND #t IS NULL;\r\n"),
+    (Lang.PowerShell, "<# blok #>\r\n$x = Get-ChildItem -Path 'a''b' | Where { $_.Length -gt 1 } # şərh\r\n$s = @\"\r\nyaz $x\r\n\"@\r\nWrite-Host \"a`\"b\" ${env:PATH}\r\n"),
 })
 {
     var random = new Random(7);
-    string[] pieces = ["\"", "'", "/*", "*/", "//", "\n", "\r\n", "`", "${", "}", "{", "/", "#", "x", " ", "\"\"\"", "'''", "@", "$", "1", "(", "=", "\\"];
+    string[] pieces = ["\"", "'", "/*", "*/", "//", "\n", "\r\n", "`", "${", "}", "{", "/", "#", "x", " ", "\"\"\"", "'''", "@", "$", "1", "(", "=", "\\", "--", "<#", "#>", "@\"", "\"@", "-", "N'", "[", "]"];
     var text = string.Concat(Enumerable.Repeat(seed, 6));
+    // kiçik pəncərə: pəncərənin sonunda kəsilən tokenlər və pəncərənin böyüməsi də yoxlanır
+    Sezryn.Editor.TokenList.Window = 40;
     var list = new Sezryn.Editor.TokenList();
     list.Reset(Lexer.Scan(text, lang));
     var bad = "";
@@ -174,7 +178,7 @@ foreach (var (lang, seed) in new[]
         var inserted = random.Next(5) == 0 ? "" : pieces[random.Next(pieces.Length)];
         if (removed == 0 && inserted.Length == 0) continue;
         text = text.Remove(offset, removed).Insert(offset, inserted);
-        list.Update(text, lang, offset, removed, inserted.Length);
+        list.Update(new ICSharpCode.AvalonEdit.Document.StringTextSource(text), lang, offset, removed, inserted.Length);
         if (round % 97 == 0) list.Materialize();
         var full = Lexer.Scan(text, lang);
         if (!list.SequenceEqual(full))

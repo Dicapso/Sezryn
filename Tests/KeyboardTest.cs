@@ -305,6 +305,115 @@ static class KeyboardTest
         Check(_w.Documents.Count == 1 && _w.Current == first, "saxlanmamış tab: Xeyr bağladı");
         Set("");
 
+        // çoxlu kursor: Ctrl+Alt+↓ ilə üç kursor, yazı/silmə/End hamısında, bir Ctrl+Z; Ctrl+D təkrarları seçir
+        _w.Current.Language = Sezryn.Analysis.Lang.Python;
+        var carets = _w.Editor.Carets;
+        Set("a = 1\r\nb = 2\r\nc = 3\r\n");
+        _w.Editor.Box.CaretIndex = 0;
+        Press(Key.Down, ModifierKeys.Control | ModifierKeys.Alt);
+        Press(Key.Down, ModifierKeys.Control | ModifierKeys.Alt);
+        Check(carets.Count == 3, $"Ctrl+Alt+↓ iki kursor əlavə etdi ({carets.Count})");
+        Type("x");
+        Check(Text == "xa = 1\r\nxb = 2\r\nxc = 3\r\n", $"üç kursorda yazı: “{Text}”");
+        Press(Key.Back);
+        Press(Key.End);
+        Type(";");
+        Check(Text == "a = 1;\r\nb = 2;\r\nc = 3;\r\n", $"Backspace və End hamısında: “{Text}”");
+        Press(Key.Z, ModifierKeys.Control);
+        Check(Text == "a = 1\r\nb = 2\r\nc = 3\r\n" && carets.Count == 1, $"bir Ctrl+Z üç sətrin “;”-ni geri aldı, kursorlar sıfırlandı: “{Text}”");
+        Set("foo bar foo baz foo");
+        _w.Editor.Box.CaretIndex = 1;
+        Press(Key.D, ModifierKeys.Control);
+        Press(Key.D, ModifierKeys.Control);
+        Press(Key.D, ModifierKeys.Control);
+        Check(carets.Count == 3 && carets.Selections.All(s => s.Length == 3), $"Ctrl+D üç “foo” seçdi ({carets.Count})");
+        Type("qux");
+        Check(Text == "qux bar qux baz qux", $"seçimlər əvəz olundu: “{Text}”");
+        Press(Key.Escape);
+        Check(carets.Count == 1, "Esc əlavə kursorları sildi");
+
+        // minimap: klik minimapda görünən sətri redaktorun ortasına gətirir (fayl sığmırsa minimap da mütənasib sürüşür)
+        Set(string.Concat(Enumerable.Range(0, 3000).Select(i => $"x{i} = {i}\r\n")));
+        _w.Editor.Box.ScrollToHome();
+        Wait(300);
+        var map = _w.Editor.Minimap;
+        var target = map.FirstLine() + (int)((map.ActualHeight - 4) / 2);
+        map.Jump(map.ActualHeight - 4);
+        Wait(300);
+        int top = _w.Editor.Box.GetFirstVisibleLineIndex(), bottom = _w.Editor.Box.GetLastVisibleLineIndex();
+        Check(map.IsVisible && top > 0 && top <= target && target <= bottom, $"minimapda {target}-ci sətrə klik: görünən {top}–{bottom}");
+        _w.Editor.Box.ScrollToEnd();
+        Wait(300);
+        Check(map.FirstLine() + (int)(map.ActualHeight / 2) >= 2999, $"faylın sonunda minimap da sonu göstərir (ilk sətri {map.FirstLine()})");
+        Set("");
+
+        // qatlama: blok sol kənardakı işarə ilə (əsl siçan mesajı) bağlanır, kursor içəri girəndə açılır
+        _w.Current.Language = Sezryn.Analysis.Lang.CSharp;
+        Set("class A\r\n{\r\n    void M()\r\n    {\r\n        int a = 1;\r\n        int b = 2;\r\n    }\r\n    int Z;\r\n}\r\n");
+        Wait(800);
+        var editor = _w.Editor;
+        var method = editor.Folding.AllFoldings.FirstOrDefault(f => f.StartOffset == Text.IndexOf("{\r\n        int"));
+        Check(method != null && !editor.FoldGenerator.Connected, "qatlama blokları tapıldı, menecer TextView-ya qoşulmayıb");
+        var view = editor.Box.TextArea.TextView;
+        var lines = view.VisualLines.Count;
+        var margin = editor.Box.TextArea.LeftMargins.OfType<ICSharpCode.AvalonEdit.Folding.FoldingMargin>().First();
+        var marker = Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(margin)).Select(i => VisualTreeHelper.GetChild(margin, i) as UIElement)
+            .FirstOrDefault(m => m?.GetType().GetField("FoldingSection", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)?.GetValue(m) == method);
+        if (marker != null)
+        {
+            // əsl siçan mesajını WPF bəzən ekrandakı kursorun yerinə görə yönləndirir, kursoru isə test tərpətmir:
+            // klik sol kənarın öz hadisə yolu ilə (Preview tunel, sonra MouseDown) göndərilir
+            var time = Environment.TickCount;
+            marker.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, time, MouseButton.Left) { RoutedEvent = UIElement.PreviewMouseDownEvent });
+            marker.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, time, MouseButton.Left) { RoutedEvent = UIElement.MouseDownEvent });
+            Wait(400);
+        }
+        Check(marker != null && method!.IsFolded && editor.FoldGenerator.Connected && view.VisualLines.Count == lines - 3,
+            $"kliklə blok bağlandı, 3 sətir gizləndi ({lines} → {view.VisualLines.Count}, işarə {marker != null}, bağlı {method?.IsFolded}, qoşulu {editor.FoldGenerator.Connected})");
+        editor.Box.CaretIndex = 0;
+        Type("x");
+        Check(Text.StartsWith("xclass") && method!.IsFolded, "blokdan kənarda yazmaq onu açmır");
+        editor.Box.CaretIndex = Text.IndexOf("int a");
+        Wait(500);
+        Check(!method!.IsFolded && !editor.FoldGenerator.Connected && view.VisualLines.Count == lines, "kursor blokun içinə girəndə açıldı, menecer yenə ayrıldı");
+        Set("");
+
+        // minify olunmuş tək sətir: quyruq gizlənir, əvvəlində yazmaq sürətlidir, kursor ora girəndə açılır
+        _w.Current.Language = Sezryn.Analysis.Lang.JavaScript;
+        var minified = "var a=1;" + string.Concat(Enumerable.Range(0, 40000).Select(i => $"f{i}(\"s{i}\");"));
+        watch.Restart();
+        Set(minified);
+        Wait(300);
+        var opened = watch.ElapsedMilliseconds;
+        var tail = editor.Folding.AllFoldings.FirstOrDefault(f => f.StartOffset == Sezryn.Editor.TokenColorizer.MaxColumns);
+        Check(tail is { IsFolded: true } && opened < 3000, $"{minified.Length:N0} simvolluq sətir {opened} ms-də açıldı, quyruğu gizləndi: {tail?.Title}");
+        var times = new List<double>();
+        for (var i = 0; i < 15; i++)
+        {
+            var one = Stopwatch.StartNew();
+            editor.Box.Document.Insert(4, "x");
+            editor.Box.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+            times.Add(one.Elapsed.TotalMilliseconds);
+        }
+        times.Sort();
+        Check(times[7] < 40 && tail!.IsFolded, $"uzun sətrin əvvəlində hərf: median {times[7]:0.0} ms");
+        editor.Box.CaretIndex = Text.Length - 3;
+        Wait(300);
+        Check(!tail!.IsFolded, "kursor gizli hissəyə girəndə açıldı");
+        Set("");
+
+        // böyük HTML: yazarkən tam skan yoxdur, dəqiq tokenlər fasilədən sonra fondan gəlir
+        _w.Current.Language = Sezryn.Analysis.Lang.Html;
+        var html = string.Concat(Enumerable.Repeat("<div class=\"a\"><!-- şərh --><p>mətn</p><style>p { color: red; }</style></div>\r\n", 2000));
+        Set(html);
+        editor.Box.CaretIndex = html.Length / 2 - html.Length / 2 % 80 + 5;
+        Type("<b x=\"");
+        var typed = Text;
+        Wait(600);
+        Check(Text == typed && editor.Tokens.SequenceEqual(Sezryn.Analysis.Lexer.Scan(Text, Sezryn.Analysis.Lang.Html)),
+            $"böyük HTML-də ({Text.Length} simvol) tokenlər fasilədən sonra tam skanla eynidir");
+        Set("");
+
         // layihədə iki tab
         string Put(string name, string text)
         {

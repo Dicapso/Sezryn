@@ -1,4 +1,5 @@
 using System.Collections;
+using ICSharpCode.AvalonEdit.Document;
 using Sezryn.Analysis;
 
 namespace Sezryn.Editor;
@@ -68,45 +69,75 @@ sealed class TokenList : IReadOnlyList<Token>
         return low;
     }
 
+    /// <summary>İlk oxunan pəncərənin ölçüsü (testlər kiçildir ki, pəncərənin böyüməsi də yoxlansın).</summary>
+    internal static int Window { get; set; } = 16_384;
+    /// <summary>C#-da sətir özündən əvvəlki $ və @ simvollarına baxır: pəncərə bir az əvvəldən başlayır.</summary>
+    const int Behind = 64;
+
     /// <summary>
     /// Bir dəyişiklikdən sonra (<paramref name="text"/> artıq yeni mətndir) tokenləri yeniləyir.
+    /// Bütün mətni yox, dəyişikliyin ətrafındakı pəncərəni oxuyur; uyğunluq tapılmasa pəncərə böyüyür.
     /// Rəngi dəyişə bilən aralığı (yeni mövqelərlə) qaytarır.
     /// </summary>
-    public (int From, int To) Update(string text, Lang lang, int offset, int removed, int inserted)
+    public (int From, int To) Update(ITextSource text, Lang lang, int offset, int removed, int inserted)
     {
         var delta = inserted - removed;
         var newEnd = offset + inserted;
         // sətrin əvvəlindən: sətri kəsən şərh və ya sətir varsa onun əvvəlindən
-        var lineStart = offset == 0 ? 0 : text.LastIndexOf('\n', offset - 1) + 1;
+        var lineStart = offset == 0 ? 0 : text.LastIndexOf('\n', 0, offset) + 1;
         var k = IndexAfter(lineStart);
         // fayl sonuna qədər açıq qalan sətir/şərh (sonu yeni sətirdədir) yazılanla uzanır
         if (k > 0 && End(k - 1) >= offset) k--;
         var from = k < Count ? Math.Min(lineStart, Start(k)) : lineStart;
         var last = '\0';
         for (var j = k - 1; j >= 0; j--)
-            if (KindAt(j) != Kind.Comment) { last = Lexer.LastOf(KindAt(j), text[Start(j)]); break; }
+            if (KindAt(j) != Kind.Comment) { last = Lexer.LastOf(KindAt(j), text.GetCharAt(Start(j))); break; }
 
-        var keep = Count;
-        var search = k;
-        var fresh = Lexer.Scan(text, lang, from, last, t =>
+        var length = text.TextLength;
+        var origin = Math.Max(0, from - Behind);
+        for (var size = Window; ; size *= 4)
         {
-            // şərhdən sonrakı vəziyyət ondan əvvəlki tokendən asılıdır (JS-də "/"), ona görə şərhdə dayanmırıq
-            // C#-da sətir özündən əvvəlki $ və @ simvollarına baxır: onlarda da dayanmırıq
-            if (t.Start < newEnd || t.Kind == Kind.Comment || t.Kind == Kind.Symbol && text[t.Start] is '$' or '@') return false;
-            // köhnə mətndə eyni token eyni yerdədirsə, ondan sonrası dəyişməyib
-            var old = t.Start - delta;
-            search = FirstStartingAt(old, search);
-            if (search < Count && Start(search) == old && Length(search) == t.Length && KindAt(search) == t.Kind)
+            var stop = (int)Math.Min(length, (long)from + size);
+            var window = text.GetText(origin, stop - origin);
+            var keep = Count;
+            var search = k;
+            var fresh = Lexer.Scan(window, lang, from - origin, last, w =>
             {
-                keep = search;
-                return true;
-            }
-            return false;
-        });
-        if (keep < Count) fresh.RemoveAt(fresh.Count - 1);
-        var to = Math.Max(newEnd, fresh.Count > 0 ? fresh[^1].Start + fresh[^1].Length : from);
-        Splice(k, keep, fresh, delta);
-        return (from, to);
+                var start = w.Start + origin;
+                // şərhdən sonrakı vəziyyət ondan əvvəlki tokendən asılıdır (JS-də "/"), ona görə şərhdə dayanmırıq;
+                // C#-da sətir özündən əvvəlki $ və @ simvollarına baxır: onlarda da dayanmırıq
+                if (start < newEnd || w.Start + w.Length >= window.Length && stop < length || w.Kind == Kind.Comment || w.Kind == Kind.Symbol && window[w.Start] is '$' or '@') return false;
+                // köhnə mətndə eyni token eyni yerdədirsə, ondan sonrası dəyişməyib.
+                // Pəncərənin sonuna toxunan token kəsilmiş ola bilər: onda dayanmırıq.
+                var old = start - delta;
+                search = FirstStartingAt(old, search);
+                if (search < Count && Start(search) == old && Length(search) == w.Length && KindAt(search) == w.Kind)
+                {
+                    keep = search;
+                    return true;
+                }
+                return false;
+            });
+            if (keep == Count && stop < length) continue;   // pəncərədə uyğunluq yoxdur: böyüt
+
+            if (keep < Count) fresh.RemoveAt(fresh.Count - 1);
+            if (origin != 0)
+                for (var i = 0; i < fresh.Count; i++) fresh[i] = fresh[i] with { Start = fresh[i].Start + origin };
+            var to = Math.Max(newEnd, fresh.Count > 0 ? fresh[^1].Start + fresh[^1].Length : from);
+            Splice(k, keep, fresh, delta);
+            return (from, to);
+        }
+    }
+
+    /// <summary>
+    /// Skan etmədən: dəyişikliyə toxunan tokenləri atır, sonrakıları sürüşdürür. Vəziyyətli dillərdə (XML, HTML, CSS)
+    /// yazarkən rənglər yerində qalır, dəqiq tokenlər fondakı tam skandan gəlir.
+    /// </summary>
+    public void Shift(int offset, int removed, int inserted)
+    {
+        var first = IndexAfter(offset);
+        var keep = FirstStartingAt(offset + removed, first);
+        Splice(first, keep, new List<Token>(), inserted - removed);
     }
 
     void Splice(int first, int keep, List<Token> fresh, int delta)
